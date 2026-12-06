@@ -13,6 +13,8 @@
   --color-ink: #2c2825;
   --color-ink-2: #5f5852;
   --color-ink-3: #7a726b;
+  /* Gris secondaire (specs du 18 novembre) : mots-clés d'un deck, « Lire plus ». */
+  --color-ink-4: #8a817a;
   --color-rule: #e5ddd4;
   --color-slate: #558bbb;
   --color-slate-hover: #4a7ba6;
@@ -20,6 +22,9 @@
   --color-rose: #c16780;
   --color-bronze: #957e45;
   --color-rule-msg: #c9c0b6;
+  /* Contour des ronds du menu contextuel, cœur des favoris (specs du 19 novembre). */
+  --color-ring: #d6ccc1;
+  --color-heart: #b23a2e;
   --color-arch-idle: #f9f3f3;
 
   --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
@@ -93,6 +98,60 @@ body {
   padding-bottom: 1px;
 }
 
+/*
+ * Règle de ton (specs du 27 novembre) : quand l'app invite l'utilisatrice à un
+ * geste (invite, consigne, lien d'action), Cormorant italique avec un point final.
+ * Le reste de l'interface en DM Sans.
+ */
+.invite {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 22px;
+  color: var(--color-ink-2);
+}
+/* Lien d'action (« Tirer une carte. ») : Cormorant italique 18 px, encre, filet ardoise 1,5 px. */
+.link-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 18px;
+  color: var(--color-ink);
+}
+.link-action > span {
+  border-bottom: 1.5px solid var(--color-slate);
+  padding-bottom: 1px;
+}
+/* Lien de lecture (« Lire plus ») : 13 px gris secondaire, souligné 1 px. */
+.link-read {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--color-ink-4);
+  border-bottom: 1px solid var(--color-ink-4);
+  padding-bottom: 1px;
+}
+/* Nom de deck : DM Sans capitales espacées (24 px en titre, 10 à 11 px ailleurs). */
+.deck-name {
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+/* Ligne d'infos des pages de détail : DM Sans 12 px, interlettrage 0,14 em. */
+.info-line {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.clamp-4 {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 /* Ligne deck / Nº : DM Sans 10 px en capitales ; le chiffre en 500, encre. */
 .meta {
   font-size: 10px;
@@ -130,10 +189,11 @@ body {
   justify-content: center;
   background: var(--color-slate);
   color: var(--color-canvas);
-  padding: 15px 32px;
-  border-radius: 0;
+  min-height: 48px;
+  padding: 0 32px;
+  border-radius: 2px;
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
   transition: background 0.3s var(--ease-soft), transform 0.32s var(--ease-soft);
@@ -209,18 +269,32 @@ body {
   animation: fade-up 0.6s var(--ease-soft) both;
 }
 
-/* Carte en attente : elle flotte. */
-@keyframes mc-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-5px);
+/* Paquet en éventail : la carte survolée se soulève (maquette « Pile 18 »). */
+.mc-slot {
+  transition: transform 0.25s var(--ease-soft);
+}
+@media (hover: hover) {
+  .mc-slot:not(:disabled):hover {
+    transform: translateY(-12px);
   }
 }
-.mc-float {
-  animation: mc-float 5.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+.mc-slot:focus-visible {
+  outline: 1.5px solid var(--color-slate);
+  outline-offset: 3px;
+}
+/* La carte choisie remonte à la place de la grande carte. */
+@keyframes mc-rise {
+  from {
+    opacity: 0.6;
+    transform: translateY(90px) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mc-rise {
+  animation: mc-rise 0.8s var(--ease-soft) both;
 }
 
 /* Apparition d'une carte : l'épreuve qui se développe. */
@@ -339,11 +413,14 @@ body {
   --color-ink: #f2eee8;
   --color-ink-2: #c3c8d0;
   --color-ink-3: #94a0b1;
+  --color-ink-4: #8592a5;
   --color-rule: #2c3a52;
   --color-slate-soft: #2f4a66;
   --color-rose: #dd93a8;
   --color-bronze: #b89d5f;
   --color-rule-msg: #3d4b63;
+  --color-ring: #3a4860;
+  --color-heart: #e0705f;
   --color-arch-idle: #142036;
 }
 @media (prefers-color-scheme: dark) {
@@ -353,11 +430,16 @@ body {
     --color-ink: #f2eee8;
     --color-ink-2: #c3c8d0;
     --color-ink-3: #94a0b1;
+    --color-ink-4: #8592a5;
     --color-rule: #2c3a52;
     --color-slate-soft: #2f4a66;
     --color-rose: #dd93a8;
     --color-bronze: #b89d5f;
     --color-rule-msg: #3d4b63;
+    --color-ring: #3a4860;
+    --color-heart: #e0705f;
+  --color-ring: #3a4860;
+  --color-heart: #e0705f;
     --color-arch-idle: #142036;
   }
   :root[data-theme="system"] img[src^="/brand/wordmark"],

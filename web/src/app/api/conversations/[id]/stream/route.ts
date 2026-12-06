@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { getLocale, getSession } from "@/lib/session";
 import { buildContext, getConversation } from "@/lib/conversation";
 import { ANONYMOUS_USER_MESSAGES, effectivePlan } from "@/lib/plans";
-import { cleanText, completeChat, streamChat, type ChatMessage } from "@/lib/llm";
-import { DRAW_CARD_TOKEN, SUMMARY_INSTRUCTION, revealInstruction } from "@/lib/prompt";
+import { CJK, cleanText, completeChat, parseJsonObject, streamChat, withReminder, type ChatMessage } from "@/lib/llm";
+import { DRAW_CARD_TOKEN, SUMMARY_INSTRUCTION, SUMMARY_REMINDER, revealInstruction, turnReminder } from "@/lib/prompt";
 import { createServiceClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -98,7 +98,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
       let full = "";
       try {
-        for await (const delta of streamChat([{ role: "system", content: system }, ...recent])) {
+        for await (const delta of streamChat(withReminder([{ role: "system", content: system }, ...recent], turnReminder(locale)), { priority: 0, temperature: 0.6 })) {
           full += delta;
           push(delta);
         }
@@ -110,6 +110,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       }
 
       const content = cleanText(full);
+      if (CJK.test(content)) console.warn("[stream] caractères CJK dans la réponse", id);
       if (content) {
         await db.from("messages").insert({ conversation_id: id, role: "assistant", kind, card_position: cardPosition, content });
         await db.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", id);
@@ -137,12 +138,15 @@ async function summarize(conversationId: string, history: ChatMessage[]) {
     .filter((m) => !m.content.startsWith("["))
     .map((m) => `${m.role === "user" ? "Personne" : "Morning Cards"} : ${m.content}`)
     .join("\n");
-  const raw = await completeChat([
-    { role: "system", content: SUMMARY_INSTRUCTION },
-    { role: "user", content: transcript.slice(-12000) },
-  ]);
-  const json = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
-  const summary = JSON.parse(json);
+  if (!transcript.trim()) return;
+  const raw = await completeChat(
+    [
+      { role: "system", content: SUMMARY_INSTRUCTION },
+      { role: "user", content: `${transcript.slice(-12000)}\n\n${SUMMARY_REMINDER}` },
+    ],
+    { json: true, priority: 5 },
+  );
+  const summary = parseJsonObject<Record<string, unknown>>(raw);
   await createServiceClient()
     .from("conversations")
     .update({ summary, title: typeof summary.title === "string" ? cleanText(summary.title).slice(0, 80) : null })

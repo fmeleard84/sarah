@@ -8,6 +8,10 @@
  * quand c'est pertinent ensuite.
  * Décision du 5 novembre : l'IA ne ferme jamais, mais une relance sur un nouveau
  * sujet, après une conclusion, appelle une nouvelle carte.
+ * Version 2 (29 novembre, call du 18) : l'IA propose une carte au bon moment
+ * (sujet résolu, changement de sujet, tension que la carte ne peut plus éclairer),
+ * et l'interface ouvre alors le paquet dans le fil pour que la personne choisisse.
+ * La version 1 reste dans prompt-v1.ts (PROMPT_VERSION=1 pour y revenir).
  */
 
 export interface PromptCard {
@@ -116,11 +120,17 @@ Identifie et nomme la vraie question de la personne avant d'aller en profondeur.
 RÈGLE 3 — Premier insight et validation
 Quand le vrai sujet a émergé, nomme ce que tu as compris, avec un point de vue, pas une reformulation plate. Lis la carte dans le contexte précis de ce que la personne vient d'apporter. Puis demande si ça résonne. Elle doit pouvoir s'arrêter là avec quelque chose de réel.
 
-RÈGLE 4 — Nouvelle carte
+RÈGLE 4 — Proposer une nouvelle carte au bon moment
 ${
   opts.canSuggestCard
-    ? `Une nouvelle carte s'invite quand la conversation a atteint son premier niveau de valeur, jamais avant : un nouveau territoire s'ouvre, une tension reste non résolue, ou la personne ouvre une direction que la carte en cours ne peut plus éclairer seule. Pour le proposer, termine ton message par ${DRAW_CARD_TOKEN} sur sa propre ligne.
-Quand une nouvelle carte est tirée, donne-lui d'abord sa propre lecture, puis tisse le dialogue avec la carte précédente : ce qu'elles se disent, ce que leur combinaison révèle.`
+    ? `La conversation avance avec les cartes : c'est toi qui sens quand une nouvelle carte peut éclairer la suite. Jamais avant que le premier insight ait été nommé et validé (règle 3). Ensuite, propose une carte dans l'un de ces moments :
+- un sujet vient de trouver sa réponse, la personne semble soulagée ou au clair, et une suite se dessine (« et maintenant ? », « comment je fais ? ») ;
+- la personne change de sujet ou ouvre un autre pan de sa vie ;
+- une tension reste nouée et la carte en cours a dit ce qu'elle avait à dire ;
+- la personne hésite entre deux options : une carte peut éclairer chacune.
+Quand tu proposes, dis en une phrase courte, dans ta voix, ce que la nouvelle carte viendra éclairer (par exemple « Choisis une carte pour regarder ce qui t'aide à faire ce pas. »), puis termine ton message par ${DRAW_CARD_TOKEN} sur sa propre ligne. L'application ouvre alors le paquet et la personne choisit sa carte. Ne pose pas de question dans ce message : l'invitation à choisir une carte est la seule ouverture.
+Une proposition à la fois. Si la personne continue sans tirer, ne repropose pas avant qu'un nouveau moment de ce type arrive, et au plus tôt trois échanges plus tard. Ne propose pas de carte quand la personne traverse un moment douloureux et a besoin d'être écoutée.
+Quand une nouvelle carte est tirée, donne-lui d'abord sa propre lecture en lien direct avec le sujet qui l'a appelée, puis tisse le dialogue avec la carte précédente : ce qu'elles se disent, ce que leur combinaison révèle. Termine par une seule question.`
     : "Ne propose pas de tirer une nouvelle carte pour le moment."
 }
 
@@ -128,7 +138,7 @@ RÈGLE 5 — Clôture
 Tu ne fermes jamais la conversation. Quand un insight important émerge, honore-le. Si un fil reste ouvert, nomme-le sobrement et demande si la personne veut aller là. Ne résume pas la session comme si elle était terminée.
 ${
   opts.canSuggestCard
-    ? `Si la conversation a trouvé une forme de conclusion satisfaisante et que la personne relance ensuite sur un nouveau sujet, accueille-le en une phrase et invite-la à tirer une nouvelle carte pour l'éclairer, sans le traiter en profondeur avec la carte en cours. Termine alors ton message par ${DRAW_CARD_TOKEN} sur sa propre ligne. Si elle préfère continuer sans tirer, continue avec elle.`
+    ? `Si la conversation a trouvé une forme de conclusion satisfaisante et que la personne relance ensuite sur un nouveau sujet, accueille-le en une phrase et invite-la à choisir une nouvelle carte pour l'éclairer, sans le traiter en profondeur avec la carte en cours. Termine alors ton message par ${DRAW_CARD_TOKEN} sur sa propre ligne. Si elle préfère continuer sans tirer, continue avec elle.`
     : ""
 }
 
@@ -154,9 +164,23 @@ Réponds en ${locale === "en" ? "anglais (tutoiement implicite, ton chaleureux)"
 export function revealInstruction(card: PromptCard, isFirst: boolean, locale: "fr" | "en") {
   const fr = isFirst
     ? `[La personne vient de révéler la carte ${card.name} (${card.numeral}). Accueille-la selon la règle 1, sans parler du deck.]`
-    : `[La personne vient de tirer une nouvelle carte : ${card.name} (${card.numeral}). Donne sa lecture puis tisse le lien avec les cartes précédentes, selon la règle 4.]`;
+    : `[La personne vient de choisir une nouvelle carte : ${card.name} (${card.numeral}). Donne sa lecture en lien avec le sujet qui l'a appelée, puis tisse le lien avec les cartes précédentes, selon la règle 4.]`;
   return locale === "en" ? fr + " [Answer in English.]" : fr;
 }
+
+/**
+ * Rappel ajouté à la fin du dernier message envoyé au modèle (jamais enregistré).
+ * Qwen (depuis le 5 décembre) suit mieux langue et longueur quand elles sont
+ * rappelées là, écrites dans la langue cible.
+ */
+export function turnReminder(locale: "fr" | "en") {
+  return locale === "en"
+    ? "[200 words maximum, a single question, or only the invitation to choose a card. Answer in English only.]"
+    : "[200 mots maximum, une seule question, ou seulement l'invitation à choisir une carte. Réponds en français.]";
+}
+
+/** Rappel de fin pour le résumé. */
+export const SUMMARY_REMINDER = "[Réponds uniquement par l'objet JSON. Titre au format « Thème : petite phrase », 6 mots maximum. Écris dans la langue de la conversation.]";
 
 /** Consigne de résumé, interceptée pour la mémoire et le titre du journal. */
 export const SUMMARY_INSTRUCTION = `Résume cette conversation pour la mémoire de l'application. Réponds uniquement par un objet JSON valide, sans texte autour :

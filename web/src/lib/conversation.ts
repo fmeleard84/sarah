@@ -2,8 +2,9 @@ import "server-only";
 import { createServiceClient } from "@/lib/supabase/admin";
 import type { Profile } from "@/lib/session";
 import { effectivePlan, periodStart, type Plan } from "@/lib/plans";
-import { drawsWithMyDeck, getMyDeck } from "@/lib/mydeck";
+import { drawsWithMyDeck, getMyDeck, myDeckBlock } from "@/lib/mydeck";
 import { buildSystemPrompt, type PromptCard, type Summary } from "@/lib/prompt";
+import { buildSystemPromptV1 } from "@/lib/prompt-v1";
 import type { ChatMessage } from "@/lib/llm";
 
 export type Refusal =
@@ -56,7 +57,7 @@ export async function quotaReached(profile: Profile, isAnonymous: boolean) {
 }
 
 /** Ouvre une conversation avec un tirage initial. */
-export async function startConversation(profile: Profile, spreadSize: 1 | 3 | 5, isAnonymous: boolean) {
+export async function startConversation(profile: Profile, spreadSize: 1 | 3 | 5, isAnonymous: boolean, deckSlug?: string) {
   const plan = effectivePlan(profile);
   if (!plan.spreads.includes(spreadSize)) return { refused: { reason: "spread" } as Refusal };
 
@@ -67,14 +68,24 @@ export async function startConversation(profile: Profile, spreadSize: 1 | 3 | 5,
   }
 
   const arcana = pickArcana(spreadSize, []);
-  const fromMyDeck = await drawsWithMyDeck(profile);
+  // Un deck nommé (« Tirer une carte avec CUT. ») sert à ce tirage seulement :
+  // le deck de tirage du profil ne change pas (specs de Sarah du 26 novembre).
+  let fromMyDeck: boolean;
+  if (deckSlug === "mon-deck") {
+    if (isAnonymous || (await myDeckBlock(profile)) !== null) return { refused: { reason: "deck_locked" } as Refusal };
+    fromMyDeck = true;
+  } else {
+    fromMyDeck = !deckSlug && (await drawsWithMyDeck(profile));
+  }
   let deckId: string | null = null;
   let byArcana: Map<number, string>;
 
   if (fromMyDeck) {
     byArcana = new Map((await getMyDeck(profile.id)).map((c) => [c.arcana, c.card_id]));
   } else {
-    const { data: deck } = await db().from("decks").select("id, is_open").eq("id", profile.main_deck_id!).single();
+    const { data: deck } = deckSlug && !isAnonymous
+      ? await db().from("decks").select("id, is_open").eq("slug", deckSlug).eq("is_published", true).maybeSingle()
+      : await db().from("decks").select("id, is_open").eq("id", profile.main_deck_id!).single();
     if (!deck) throw new Error("deck introuvable");
     if (!deck.is_open && !plan.allDecks) return { refused: { reason: "deck_locked" } as Refusal };
     deckId = deck.id;
@@ -188,7 +199,9 @@ export async function buildContext(profile: Profile, conversationId: string, pla
     summary: p.summary,
   }));
 
-  const system = buildSystemPrompt({
+  // PROMPT_VERSION=1 dans .env.local : retour au prompt d'avant le 29 novembre.
+  const build = process.env.PROMPT_VERSION === "1" ? buildSystemPromptV1 : buildSystemPrompt;
+  const system = build({
     firstName: profile.first_name,
     world: profile.world,
     locale,

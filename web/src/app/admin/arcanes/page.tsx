@@ -19,7 +19,7 @@ export default async function AdminArcana() {
     <>
       <h1 className="display text-[44px]">arcanes.</h1>
       <p className="mt-2 max-w-[70ch] text-[14px] text-ink-2">
-        Noms des 22 arcanes majeurs, communs à tous les decks. Ils s&apos;affichent sous les cartes et sont transmis à l&apos;IA. Tradition de
+        Noms et descriptions des 22 arcanes majeurs, communs à tous les decks. Les noms s&apos;affichent sous les cartes et sont transmis à l&apos;IA ; la description s&apos;affiche sur la page d&apos;une carte. Tradition de
         Marseille : The Juggler, Fortitude, The House of God…
       </p>
       <div className="mt-8">

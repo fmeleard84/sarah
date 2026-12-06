@@ -23,6 +23,8 @@ export interface Arcana {
   numeral: string;
   name_fr: string;
   name_en: string;
+  description_fr: string;
+  description_en: string;
 }
 
 export interface Card {
@@ -34,6 +36,7 @@ export interface Card {
 
 export const cardImage = (path: string, small = false) => `${path}${small ? "-sm" : ""}.webp`;
 export const deckDescription = (d: Deck, l: Locale) => (l === "en" ? d.description_en : d.description_fr);
+export const arcanaDescription = (a: Arcana, l: Locale) => (l === "en" ? a.description_en : a.description_fr);
 export const arcanaName = (a: Arcana, l: Locale) => (l === "en" ? a.name_en : a.name_fr);
 
 export async function listDecks(): Promise<Deck[]> {
@@ -66,4 +69,10 @@ export async function arcanaAcrossDecks(arcana: number) {
   return ((data ?? []) as unknown as { id: string; arcana: number; image_path: string; decks: { slug: string; name: string; sort: number } }[]).sort(
     (a, b) => a.decks.sort - b.decks.sort,
   );
+}
+
+/** Decks mis en favori par la personne. */
+export async function favoriteDeckIds(userId: string): Promise<Set<string>> {
+  const { data } = await createServiceClient().from("deck_favorites").select("deck_id").eq("user_id", userId);
+  return new Set((data ?? []).map((r) => r.deck_id as string));
 }

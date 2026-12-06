@@ -136,6 +136,8 @@ export interface ArcanaInput {
   number: number;
   name_fr: string;
   name_en: string;
+  description_fr: string;
+  description_en: string;
   keywords_fr: string[];
   keywords_en: string[];
 }
@@ -149,6 +151,8 @@ export async function saveArcana(input: ArcanaInput): Promise<Result> {
       .update({
         name_fr: input.name_fr.trim(),
         name_en: input.name_en.trim(),
+        description_fr: input.description_fr.trim(),
+        description_en: input.description_en.trim(),
         keywords_fr: clean(input.keywords_fr),
         keywords_en: clean(input.keywords_en),
       })
@@ -185,8 +189,25 @@ export async function saveText(key: string, locale: Locale, value: string | null
 
 const LANG: Record<Locale, string> = { fr: "français", en: "anglais" };
 
+/** Consigne de casse explicite : Qwen met tout en minuscules si on lui parle seulement de « même casse ». */
+function caseRule(text: string) {
+  const first = text.trim().match(/\p{L}/u)?.[0];
+  if (!first) return "";
+  if (text === text.toLowerCase()) return "Tout en minuscules.";
+  return first === first.toUpperCase() ? "Commence par une majuscule." : "Commence par une minuscule.";
+}
+
+/** Recale la casse de la première lettre de la traduction sur celle du texte source. */
+function matchCase(source: string, out: string) {
+  const s = source.trim().match(/\p{L}/u)?.[0];
+  const i = out.search(/\p{L}/u);
+  if (!s || i < 0) return out;
+  const c = s === s.toUpperCase() && s !== s.toLowerCase() ? out[i].toUpperCase() : out[i].toLowerCase();
+  return out.slice(0, i) + c + out.slice(i + 1);
+}
+
 /**
- * Traduit un texte de l'application avec le modèle local (Gemma). Les règles
+ * Traduit un texte de l'application avec le modèle local (Qwen depuis le 5 décembre). Les règles
  * de marque sont rappelées : on adapte l'expression, on garde la casse et la
  * ponctuation, jamais de tiret cadratin ni d'emoji.
  */
@@ -207,11 +228,11 @@ export async function translate(text: string, from: Locale, to: Locale, context 
             "Réponds uniquement par la traduction, sans aucun commentaire.",
           ].join("\n"),
         },
-        { role: "user", content: context ? `Contexte : ${context}\n\nTexte :\n${text}` : text },
+        { role: "user", content: `${context ? `Contexte : ${context}\n\n` : ""}Texte :\n${text}\n\n[${caseRule(text)} ${to === "en" ? "Answer in English only, with the translation alone." : "Réponds en français, par la traduction seule."}]` },
       ],
-      { maxTokens: 800, temperature: 0.2 },
+      { maxTokens: 800, temperature: 0.2, priority: 0 },
     );
-    return { ok: true, text: cleanText(out).replace(/^["«»\s]+|["«»\s]+$/g, "") };
+    return { ok: true, text: matchCase(text, cleanText(out).replace(/^["«»\s]+|["«»\s]+$/g, "")) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

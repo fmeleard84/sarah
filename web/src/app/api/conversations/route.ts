@@ -11,7 +11,8 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const spread = [1, 3, 5].includes(body.spread) ? (body.spread as 1 | 3 | 5) : 1;
 
-  const result = await startConversation(profile, spread, isAnonymous);
+  const deck = typeof body.deck === "string" ? body.deck : undefined;
+  const result = await startConversation(profile, spread, isAnonymous, deck);
   if ("refused" in result) return NextResponse.json(result.refused, { status: 402 });
   await track("draw", user.id);
   return NextResponse.json(result);

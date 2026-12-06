@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 
 /**
- * Bottom sheet : monte depuis le bas, voile derrière, fermeture au tap
- * extérieur ou par la croix. Texte seul, pas d'icônes à l'intérieur.
+ * Feuille du bas (specs de Sarah du 19 novembre) : faux blanc, coins 14 px en
+ * haut seulement, bas collé au bord, pas de contour, poignée 36 × 4. Elle monte
+ * en 0,38 s, le voile apparaît en fondu ; toucher le voile la ferme.
  */
 export function Sheet({ open, onClose, children, dismissible = true }: { open: boolean; onClose: () => void; children: React.ReactNode; dismissible?: boolean }) {
   useEffect(() => {
@@ -22,17 +23,17 @@ export function Sheet({ open, onClose, children, dismissible = true }: { open: b
   return (
     <div className={`fixed inset-0 z-50 ${open ? "" : "pointer-events-none"}`} aria-hidden={!open}>
       <div
-        className={`absolute inset-0 bg-black/40 transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0"}`}
+        className={`absolute inset-0 bg-[rgba(44,40,37,0.32)] transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0"}`}
         onClick={() => dismissible && onClose()}
       />
       <div
         role="dialog"
         aria-modal="true"
-        className={`absolute inset-x-0 bottom-0 mx-auto max-h-[92dvh] max-w-[480px] overflow-y-auto bg-canvas px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-3 transition-transform duration-500 ease-[cubic-bezier(.22,.61,.36,1)] ${
-          open ? "translate-y-0" : "translate-y-full"
+        className={`absolute inset-x-0 bottom-0 mx-auto max-h-[92dvh] max-w-[480px] overflow-y-auto rounded-t-[14px] bg-canvas px-8 pb-[max(env(safe-area-inset-bottom),30px)] pt-[10px] transition-transform duration-[380ms] ease-[cubic-bezier(.22,.61,.36,1)] ${
+          open ? "translate-y-0 shadow-[0_-12px_30px_-16px_rgba(30,20,10,0.4)]" : "translate-y-full"
         }`}
       >
-        <div className="mx-auto mb-6 h-[3px] w-9 rounded-full bg-rule" />
+        <div className="mx-auto mb-[22px] h-1 w-9 rounded-[2px] bg-rule" />
         {children}
       </div>
     </div>

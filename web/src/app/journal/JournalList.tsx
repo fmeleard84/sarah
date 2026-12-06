@@ -81,11 +81,9 @@ export function JournalList({ locale, entries: initial }: { locale: Locale; entr
                   <span className="text-[12px] text-ink-2">{fmt.format(new Date(e.createdAt))}</span>
                   <span className="line-clamp-2 font-serif text-[21px] italic leading-6">{e.title ?? t.untitled}</span>
                   <span className="meta">
+                    <b className="tabnum">{e.numbers[0]}</b>
+                    {" · "}
                     <span className="arcana text-[13px] text-ink">{e.names[0]}</span>
-                    {"  ·  "}
-                    <span className="whitespace-nowrap">
-                      Nº <b className="tabnum">{e.numbers[0]}</b>
-                    </span>
                     {e.names.length > 1 ? `  ·  +${e.names.length - 1}` : ""}
                   </span>
                 </div>
@@ -96,7 +94,7 @@ export function JournalList({ locale, entries: initial }: { locale: Locale; entr
                 aria-pressed={e.favorite}
                 className="flex h-11 w-11 flex-none items-center justify-center"
               >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill={e.favorite ? "var(--color-rose)" : "none"} stroke={e.favorite ? "var(--color-rose)" : "var(--color-ink-2)"} strokeWidth="1.5">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill={e.favorite ? "var(--color-heart)" : "none"} stroke={e.favorite ? "var(--color-heart)" : "var(--color-ink-4)"} strokeWidth="1.5">
                   <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" strokeLinejoin="round" />
                 </svg>
               </button>

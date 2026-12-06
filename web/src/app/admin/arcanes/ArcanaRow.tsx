@@ -12,20 +12,23 @@ interface Row {
   name_en: string;
   keywords_fr: string[];
   keywords_en: string[];
+  description_fr: string;
+  description_en: string;
 }
 
 export function ArcanaRow({ arcana, thumb }: { arcana: Row; thumb: string | null }) {
   const [name, setName] = useState({ fr: arcana.name_fr, en: arcana.name_en });
-  const [saved, setSaved] = useState(name);
+  const [desc, setDesc] = useState({ fr: arcana.description_fr, en: arcana.description_en });
+  const [saved, setSaved] = useState({ name, desc });
   const [busy, setBusy] = useState(false);
-  const dirty = name.fr !== saved.fr || name.en !== saved.en;
+  const dirty = name.fr !== saved.name.fr || name.en !== saved.name.en || desc.fr !== saved.desc.fr || desc.en !== saved.desc.en;
 
   async function save() {
     setBusy(true);
-    const res = await saveArcana({ number: arcana.number, name_fr: name.fr, name_en: name.en, keywords_fr: arcana.keywords_fr, keywords_en: arcana.keywords_en });
+    const res = await saveArcana({ number: arcana.number, name_fr: name.fr, name_en: name.en, description_fr: desc.fr, description_en: desc.en, keywords_fr: arcana.keywords_fr, keywords_en: arcana.keywords_en });
     setBusy(false);
     if (!res.ok) return toast(res.error);
-    setSaved(name);
+    setSaved({ name, desc });
     toast(`${arcana.numeral} · ${name.fr} enregistré.`);
   }
 
@@ -37,6 +40,7 @@ export function ArcanaRow({ arcana, thumb }: { arcana: Row; thumb: string | null
       </div>
       <div className="space-y-5">
         <Bilingual label="Nom" fr={name.fr} en={name.en} onChange={setName} context="nom d'un arcane majeur du Tarot de Marseille (tradition de Marseille, pas Rider-Waite)" />
+        <Bilingual label="Description (page d'une carte)" rows={4} fr={desc.fr} en={desc.en} onChange={setDesc} context="description d'un arcane majeur du Tarot de Marseille pour une application de tarot, ton chaleureux, tutoiement" />
         <button onClick={save} disabled={!dirty || busy} className="admin-btn">
           {busy ? "Enregistrement…" : dirty ? "Enregistrer" : "Enregistré"}
         </button>

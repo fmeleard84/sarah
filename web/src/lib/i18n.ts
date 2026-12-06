@@ -1,12 +1,16 @@
 /**
  * Textes de l'interface, FR et EN.
  *
- * Règles de casse Morning Cards (7 juillet, revues le 9 novembre) :
- * - Titres de page : Cormorant italique, minuscules, sans point (« journal », « bonjour, sarah »).
- * - Titres émotionnels, discours direct : Cormorant italique, sans majuscule, sans point.
- * - Corps de marque : DM Sans, tout en minuscules, avec point (« pose ton doigt sur la carte. »).
- * - Corps fonctionnel : DM Sans, casse normale, avec point.
- * - CTA texte en casse de phrase, avec point (« Révéler le message. ») ; les petites capitales restent aux légendes.
+ * Règles de casse Morning Cards (7 juillet, revues les 9, 18 et 27 novembre) :
+ * - Titres des pages du menu : Cormorant italique, minuscules, avec un point final
+ *   (« journal. », « decks. »). Le salut de la home (« bonjour, sarah ») n'en prend pas.
+ * - Pages de détail : le nom du deck (DM Sans capitales espacées) ou de l'arcane
+ *   (Cormorant 500 capitales) sert de titre.
+ * - Quand l'app invite à un geste (invite, consigne, lien d'action) : Cormorant
+ *   italique avec un point final (« fais glisser, puis choisis une carte. », « Tirer une carte. »).
+ * - Phrase d'information, même tutoyée : DM Sans avec point (« Tu pourras en changer quand tu veux. »).
+ *   Les toasts sont des phrases : DM Sans avec point.
+ * - Texte d'interface neutre (libellés, onglets, compteurs, boutons) : DM Sans, sans point.
  * Jamais de tiret cadratin. Pas d'emoji. Le FR et l'EN sont des expressions
  * distinctes, pas des traductions mot à mot.
  */
@@ -31,8 +35,10 @@ const fr = {
 
   home: {
     hello: (name: string | null) => (name ? `bonjour, ${name.toLowerCase()}` : "bonjour"),
-    hold: "pose ton doigt sur la carte.",
-    drawAria: "Tirer la carte",
+    hold: "fais glisser, puis choisis une carte.",
+    drawAria: "Ta carte",
+    fanAria: "Les 22 cartes : fais glisser, puis choisis-en une",
+    cardAria: (n: number) => `Carte ${n} sur 22`,
     reveal: "Révéler le message.",
     exploration: (d: number) => `Offre Exploration · ${d} jour${d > 1 ? "s" : ""} restant${d > 1 ? "s" : ""}`,
     early: (d: number) => `Early adopter · accès illimité, ${d} jour${d > 1 ? "s" : ""} restant${d > 1 ? "s" : ""}`,
@@ -41,8 +47,11 @@ const fr = {
   conv: {
     youLabel: "Toi",
     placeholder: "Écris ce qui te traverse…",
-    drawCard: "Tirer une carte",
+    drawCard: "Tirer une carte.",
     drawAnother: "Tirer une autre carte.",
+    /** Sélecteur de carte dans le fil (proposé par l'IA ou par « Tirer une carte. »). */
+    pickCard: "choisis ta carte.",
+    notNow: "Pas maintenant",
     deckLine: (deck: string) => `deck ${deck}`,
     myDeck: "My deck",
     /** Ligne de l'en-tête quand la conversation a plusieurs cartes. */
@@ -105,27 +114,45 @@ const fr = {
   },
 
   decks: {
-    myDeck: "mon deck",
+    myDeck: "Mon deck",
     myDeckLink: (n: number, total: number) => `Mon deck · ${n}/${total}`,
-    myDeckCount: (n: number, total: number) => `${n} carte${n > 1 ? "s" : ""} sur ${total}`,
+    myDeckCount: (n: number, total: number) => `${n}/${total} cartes`,
+    drawingDeck: "Deck de tirage",
     myDeckHelp: "Compose ton deck : choisis une version de chaque arcane, dans tous les decks.",
     pickVersion: "Choisis la version qui te parle.",
-    addToMine: "Ajouter à mon deck",
-    removeFromMine: "Retirer de mon deck",
+    addToMine: "Mettre dans mon deck",
+    inMine: "Dans mon deck",
     toastAdded: "Ajoutée à ton deck.",
-    toastRemoved: "Retirée de ton deck.",
+    toastVersion: (deck: string) => `Version ${deck} dans ton deck.`,
+    alreadyIn: "Déjà dans ton deck. Choisis une autre version pour la remplacer.",
+    undo: "Annuler",
     drawWithMine: "Tirer avec mon deck",
-    toastMine: "Tu tires avec ton deck à partir de maintenant.",
+    toastMine: "Tu tires désormais avec ton deck.",
     mineLocked: "Le tirage avec ton deck est disponible avec Ritual et Clarity.",
     incomplete: (n: number) => `Complète ton deck pour tirer avec lui : il manque ${n} carte${n > 1 ? "s" : ""}.`,
     columns: (n: number) => `Afficher sur ${n} colonnes`,
-    title: "decks",
+    title: "decks.",
     all: "Tous",
     favorites: "Favoris",
+    noFavorites: "Aucun deck en favori pour l'instant. Touche le cœur sous un deck pour le retrouver ici.",
+    addFavorite: (name: string) => `Ajouter ${name} aux favoris`,
+    count: (n: number) => `${n} deck${n > 1 ? "s" : ""}`,
     cards: (n: number) => `${n} cartes`,
     drawWith: "Tirer avec ce deck",
-    active: "Deck actif",
-    toastActive: (name: string) => `Tu tires avec ${name} à partir de maintenant.`,
+    drawCard: "Tirer une carte",
+    drawLink: (name: string) => `Tirer une carte avec ${name}.`,
+    askKicker: (name: string) => `Tirage · deck ${name}`,
+    ask: (name: string) => `Lancer un tirage maintenant avec le deck ${name} ?`,
+    askKickerMine: "Tirage · mon deck",
+    askMine: "Lancer un tirage maintenant avec ton deck ?",
+    later: "Plus tard",
+    favorite: "Favori",
+    share: "Partager",
+    expand: "Agrandir",
+    readMore: "Lire plus",
+    readLess: "Lire moins",
+    active: "Deck de tirage",
+    toastActive: (name: string) => `Tu tires désormais avec ${name}.`,
     locked: "Ce deck n'est pas disponible avec ton offre actuelle.",
     seePlans: "Voir les offres",
     otherCards: "les autres cartes du deck.",
@@ -133,8 +160,20 @@ const fr = {
     inspired: (a: string) => `inspiré de ${a}`,
   },
 
+  share: {
+    title: "Partager",
+    native: "Partager l'image",
+    copy: "Copier le lien",
+    copied: "Lien copié.",
+    download: "Télécharger l'image",
+    downloaded: "Image téléchargée.",
+    card: (name: string, deck: string) => `${name}, deck ${deck}, sur Morning Cards.`,
+    deck: (name: string) => `Le deck ${name}, sur Morning Cards.`,
+    myDeck: "Mon deck, sur Morning Cards.",
+  },
+
   journal: {
-    title: "journal",
+    title: "journal.",
     empty: "Ton journal est vide.",
     emptyBody: "Chaque tirage y laisse une trace.",
     week: "Cette semaine",
@@ -158,7 +197,7 @@ const fr = {
     manageBilling: "Gérer mon abonnement",
     support: "Aide",
     contact: "Nous écrire",
-    title: "toi",
+    title: "toi.",
     stats: (cards: number, convs: number) => `${cards} carte${cards > 1 ? "s" : ""} tirée${cards > 1 ? "s" : ""} · ${convs} conversation${convs > 1 ? "s" : ""}`,
     mostDrawn: "tes cartes les plus tirées.",
     you: "toi",
@@ -327,8 +366,10 @@ const en: Dict = {
 
   home: {
     hello: (name: string | null) => (name ? `hello, ${name.toLowerCase()}` : "hello"),
-    hold: "rest your finger on the card.",
-    drawAria: "Draw the card",
+    hold: "swipe, then pick a card.",
+    drawAria: "Your card",
+    fanAria: "The 22 cards: swipe, then pick one",
+    cardAria: (n: number) => `Card ${n} of 22`,
     reveal: "Reveal the message.",
     exploration: (d: number) => `Exploration offer · ${d} day${d > 1 ? "s" : ""} left`,
     early: (d: number) => `Early adopter · unlimited access, ${d} day${d > 1 ? "s" : ""} left`,
@@ -337,8 +378,10 @@ const en: Dict = {
   conv: {
     youLabel: "You",
     placeholder: "Write what's on your mind…",
-    drawCard: "Draw a card",
+    drawCard: "Draw a card.",
     drawAnother: "Draw another card.",
+    pickCard: "pick your card.",
+    notNow: "Not now",
     deckLine: (deck: string) => `${deck} deck`,
     myDeck: "My deck",
     cardsLine: (n: number, period: "morning" | "afternoon" | "evening" | null) =>
@@ -400,27 +443,45 @@ const en: Dict = {
   },
 
   decks: {
-    myDeck: "my deck",
+    myDeck: "My deck",
     myDeckLink: (n: number, total: number) => `My deck · ${n}/${total}`,
-    myDeckCount: (n: number, total: number) => `${n} card${n > 1 ? "s" : ""} of ${total}`,
+    myDeckCount: (n: number, total: number) => `${n}/${total} cards`,
+    drawingDeck: "Drawing deck",
     myDeckHelp: "Build your deck: pick one version of each arcana, from every deck.",
     pickVersion: "Pick the version that speaks to you.",
-    addToMine: "Add to my deck",
-    removeFromMine: "Remove from my deck",
+    addToMine: "Put in my deck",
+    inMine: "In my deck",
     toastAdded: "Added to your deck.",
-    toastRemoved: "Removed from your deck.",
+    toastVersion: (deck: string) => `${deck} version in your deck.`,
+    alreadyIn: "Already in your deck. Pick another version to replace it.",
+    undo: "Undo",
     drawWithMine: "Draw with my deck",
-    toastMine: "You're drawing with your deck from now on.",
+    toastMine: "You now draw with your deck.",
     mineLocked: "Drawing with your deck comes with Ritual and Clarity.",
     incomplete: (n: number) => `Complete your deck before drawing with it: ${n} card${n > 1 ? "s" : ""} missing.`,
     columns: (n: number) => `Show ${n} columns`,
-    title: "decks",
+    title: "decks.",
     all: "All",
     favorites: "Favorites",
+    noFavorites: "No favorite decks yet. Tap the heart under a deck to find it here.",
+    addFavorite: (name: string) => `Add ${name} to favorites`,
+    count: (n: number) => `${n} deck${n > 1 ? "s" : ""}`,
     cards: (n: number) => `${n} cards`,
     drawWith: "Draw with this deck",
-    active: "Active deck",
-    toastActive: (name: string) => `Drawing with ${name} from now on.`,
+    drawCard: "Draw a card",
+    drawLink: (name: string) => `Draw a card with ${name}.`,
+    askKicker: (name: string) => `Draw · ${name} deck`,
+    ask: (name: string) => `Draw a card now with the ${name} deck?`,
+    askKickerMine: "Draw · my deck",
+    askMine: "Draw a card now with your deck?",
+    later: "Later",
+    favorite: "Favorite",
+    share: "Share",
+    expand: "Enlarge",
+    readMore: "Read more",
+    readLess: "Read less",
+    active: "Drawing deck",
+    toastActive: (name: string) => `You now draw with ${name}.`,
     locked: "This deck isn't available on your current plan.",
     seePlans: "See plans",
     otherCards: "the other cards in this deck.",
@@ -428,8 +489,20 @@ const en: Dict = {
     inspired: (a: string) => `inspired by ${a}`,
   },
 
+  share: {
+    title: "Share",
+    native: "Share the image",
+    copy: "Copy the link",
+    copied: "Link copied.",
+    download: "Download the image",
+    downloaded: "Image downloaded.",
+    card: (name: string, deck: string) => `${name}, ${deck} deck, on Morning Cards.`,
+    deck: (name: string) => `The ${name} deck, on Morning Cards.`,
+    myDeck: "My deck, on Morning Cards.",
+  },
+
   journal: {
-    title: "journal",
+    title: "journal.",
     empty: "Your journal is empty.",
     emptyBody: "Every draw leaves a trace here.",
     week: "This week",
@@ -453,7 +526,7 @@ const en: Dict = {
     manageBilling: "Manage my subscription",
     support: "Help",
     contact: "Write to us",
-    title: "you",
+    title: "you.",
     stats: (cards: number, convs: number) => `${cards} card${cards > 1 ? "s" : ""} drawn · ${convs} conversation${convs > 1 ? "s" : ""}`,
     mostDrawn: "your most drawn cards.",
     you: "you",

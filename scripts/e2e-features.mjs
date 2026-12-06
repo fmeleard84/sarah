@@ -87,24 +87,19 @@ await page.goto(`${BASE}/decks`);
 await page.getByRole("link", { name: /mon deck/i }).click();
 await page.waitForURL(/mon-deck/);
 await page.waitForTimeout(800);
-const slots = page.locator("main li > button, ul.grid > li > button");
-check((await slots.count()) === 22, "22 emplacements");
-await page.getByRole("button", { name: "Tirer avec mon deck" }).click();
-await page.waitForTimeout(400);
-check(sql(`select use_my_deck from profiles where id='${uid}'`) === "f", "deck incomplet : tirage refusé");
+const slots = page.locator("ul.grid > li > button");
+check((await slots.count()) === 22, "22 cartes");
+// Chaque arcane a toujours une version (19 novembre) : le deck est rempli dès la première visite.
+check(sql(`select count(*) from my_deck_cards where user_id='${uid}'`) === "22", "Mon deck complet dès l'ouverture");
 await slots.first().click();
 await page.waitForTimeout(600);
 await shot("30-choix-version");
 const versions = await page.locator('[role=dialog] [aria-pressed]').count();
 check(versions >= 2, `choix entre ${versions} versions`);
-await page.locator('[role=dialog] [aria-pressed]').nth(1).click();
+const before = sql(`select card_id from my_deck_cards where user_id='${uid}' and arcana=0`);
+await page.locator('[role=dialog] [aria-pressed=false]').first().click();
 await page.waitForTimeout(700);
-check(sql(`select count(*) from my_deck_cards where user_id='${uid}'`) === "1", "carte ajoutée");
-sql(`insert into my_deck_cards (user_id, arcana, card_id)
-     select '${uid}', c.arcana, (array_agg(c.id order by d.sort desc))[1] from cards c join decks d on d.id=c.deck_id
-     group by c.arcana on conflict do nothing`);
-await page.reload();
-await page.waitForTimeout(800);
+check(sql(`select card_id from my_deck_cards where user_id='${uid}' and arcana=0`) !== before, "version remplacée");
 await shot("31-mon-deck");
 await page.getByRole("button", { name: "Tirer avec mon deck" }).click();
 await page.waitForTimeout(800);

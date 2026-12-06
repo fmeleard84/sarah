@@ -9,6 +9,7 @@ import { useDict } from "@/components/I18nProvider";
 import { toast } from "@/components/Toast";
 import { Nav } from "@/components/Nav";
 import { PlansSheet } from "@/components/PlansSheet";
+import { CardFan } from "@/components/CardFan";
 
 interface DrawnCard {
   card: { arcana: number; image_path: string; arch_color: string | null; arch_intensity: number };
@@ -18,10 +19,11 @@ interface DrawnCard {
 const DUR = 1.6;
 
 /**
- * Accueil de tirage (DA de Sarah du 9 novembre, handoff « Home + chat »).
- * Une arche faux blanc derrière le titre et la carte de dos, qui flotte. On
- * touche la carte : elle apparaît sur place comme une épreuve qui se développe,
- * l'arche prend la couleur de la carte, puis viennent le nom et « Révéler le
+ * Accueil de tirage (DA de Sarah du 9 novembre, handoff « Home + chat », et
+ * maquette « Pile 18 » du 26 novembre). Une arche faux blanc derrière le titre
+ * et le paquet en éventail : on fait glisser, on choisit une carte. Elle
+ * remonte à la place de la grande carte et apparaît comme une épreuve qui se
+ * développe ; l'arche prend sa couleur, puis viennent le nom et « Révéler le
  * message. ». Une seule carte : les suivantes se tirent dans le chat.
  */
 export function HomeDraw({
@@ -30,29 +32,91 @@ export function HomeDraw({
   isAnonymous,
   trial,
   quota,
+  deck,
 }: {
   locale: Locale;
   firstName: string | null;
   isAnonymous: boolean;
   trial: { plan: "exploration" | "early"; days: number } | null;
   quota: "day" | "week" | null;
+  /** Tirage ponctuel avec un autre deck (« Tirer une carte avec CUT. »), sans changer le deck de tirage. */
+  deck?: { slug: string; name: string } | null;
 }) {
   const t = useDict(locale);
   const router = useRouter();
   const [convId, setConvId] = useState<string | null>(null);
   const [drawn, setDrawn] = useState<DrawnCard["card"] | null>(null);
-  const [loading, setLoading] = useState(false);
   const [blocked, setBlocked] = useState<null | { period: "day" | "week" }>(quota ? { period: quota } : null);
   const [plansOpen, setPlansOpen] = useState(false);
   const [names, setNames] = useState<Record<number, string>>({});
-  // Le menu reste invisible à l'arrivée (specs) ; il revient après le tirage
-  // ou au bout de quelques secondes, pour ne jamais enfermer la personne.
+  /** Carte choisie dans le paquet : elle remonte pendant que le tirage part. */
+  const [picked, setPicked] = useState<number | null>(null);
+  /** Largeur des cartes du paquet : 180 px, moins sur les petits écrans. */
+  const [fanWidth, setFanWidth] = useState(180);
+  // Le menu reste invisible à l'arrivée (specs) ; il revient au bout de
+  // quelques secondes, pour ne jamais enfermer la personne. Au tirage, il
+  // disparaît et ne revient que par un geste vers le haut (voir plus bas).
   const [navShown, setNavShown] = useState(false);
   const busy = useRef(false);
+  const navTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    const timer = setTimeout(() => setNavShown(true), 4000);
-    return () => clearTimeout(timer);
+    navTimer.current = setTimeout(() => setNavShown(true), 4000);
+    return () => clearTimeout(navTimer.current);
+  }, []);
+
+  // Demande de Sarah du 16 novembre : le menu disparaît au tirage, puis suit
+  // le sens du geste. Remonter (doigt vers le bas, molette vers le haut) le
+  // montre, descendre le masque. La home tient souvent dans l'écran sans
+  // défiler : on lit donc le geste lui-même, pas seulement le défilement.
+  useEffect(() => {
+    const STEP = 24;
+    let startY: number | null = null;
+    let lastScroll = window.scrollY;
+    const onTouchStart = (e: TouchEvent) => {
+      startY = e.touches[0]?.clientY ?? null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY;
+      if (startY === null || y === undefined) return;
+      const dy = y - startY;
+      if (Math.abs(dy) < STEP) return;
+      setNavShown(dy > 0);
+      startY = y;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) < 4) return;
+      setNavShown(e.deltaY < 0);
+    };
+    const onScroll = () => {
+      const dy = window.scrollY - lastScroll;
+      if (Math.abs(dy) < STEP) return;
+      setNavShown(dy < 0);
+      lastScroll = window.scrollY;
+    };
+    // Sans cela, le geste « remonter » en haut de page déclenche le
+    // rechargement de Chrome Android au lieu de montrer le menu.
+    const html = document.documentElement;
+    const prevOverscroll = html.style.overscrollBehaviorY;
+    html.style.overscrollBehaviorY = "contain";
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      html.style.overscrollBehaviorY = prevOverscroll;
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  useEffect(() => {
+    const fit = () => setFanWidth(Math.min(180, Math.round(window.innerWidth * 0.46), Math.round((window.innerHeight - 330) * 0.66)));
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
   }, []);
 
   useEffect(() => {
@@ -62,20 +126,25 @@ export function HomeDraw({
       .catch(() => {});
   }, [locale]);
 
-  async function draw() {
+  async function draw(index: number) {
     if (busy.current || drawn || blocked) return;
     busy.current = true;
-    setLoading(true);
+    setPicked(index);
+    clearTimeout(navTimer.current);
+    setNavShown(false);
+    // La carte met 0,8 s à remonter : l'apparition attend qu'elle soit en place.
+    const risen = new Promise((r) => setTimeout(r, 800));
     try {
       const res = await fetch("/api/conversations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spread: 1 }),
+        body: JSON.stringify({ spread: 1, deck: deck?.slug }),
       });
       if (res.status === 402) {
         const body = await res.json();
         if (body.reason === "quota") setBlocked({ period: body.period });
         else toast(t.conv.errorBody);
+        setPicked(null);
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
@@ -89,15 +158,15 @@ export function HomeDraw({
         img.onload = img.onerror = () => resolve();
         img.src = `${card.image_path}.webp`;
       });
+      await risen;
       setConvId(id);
       setDrawn(card);
-      setNavShown(true);
       navigator.vibrate?.(12);
     } catch {
       toast(t.conv.errorBody);
+      setPicked(null);
     } finally {
       busy.current = false;
-      setLoading(false);
     }
   }
 
@@ -135,37 +204,44 @@ export function HomeDraw({
         <h1 className="page-title mt-[10px]">{t.home.hello(firstName)}</h1>
       </div>
 
-      <div className="relative mt-10 flex justify-center">
-        <div className={isDrawn || loading ? "" : "mc-float"} style={{ width: "min(249px, 64vw, calc((100dvh - 300px) * 0.662))", aspectRatio: "249 / 376" }}>
-          <button
-            type="button"
-            onClick={draw}
-            disabled={isDrawn || Boolean(blocked)}
-            aria-label={isDrawn ? name : t.home.drawAria}
-            className="relative block h-full w-full overflow-hidden rounded-[6px] border-[1.5px] border-bronze bg-surface shadow-[0_1px_2px_rgba(60,40,20,0.1),0_20px_36px_-14px_rgba(60,40,20,0.35)] disabled:cursor-default"
-          >
-            <img
-              src="/brand/card-back.webp"
-              alt=""
-              draggable={false}
-              className="absolute inset-0 h-full w-full object-cover"
-              style={{
-                opacity: isDrawn ? 0 : 1,
-                filter: isDrawn ? "blur(3px) brightness(1.15)" : loading ? "brightness(1.05)" : "none",
-                transition: `opacity .6s cubic-bezier(.4,0,.2,1), filter .6s cubic-bezier(.4,0,.2,1)`,
-              }}
-            />
-            {drawn && (
-              <img
-                key={drawn.image_path}
-                src={`${drawn.image_path}.webp`}
-                alt=""
-                draggable={false}
-                className="mc-develop absolute inset-0 h-full w-full object-cover"
-              />
-            )}
-          </button>
-        </div>
+      {/* Le paquet, puis la carte choisie qui remonte à la place de la grande carte. */}
+      <div className="relative mt-6" style={{ height: "max(var(--fan-h), var(--card-h))", ["--fan-h" as string]: `${Math.round((fanWidth * 271) / 180) + Math.round((125 * fanWidth) / 180)}px`, ["--card-h" as string]: "calc(min(249px, 64vw, calc((100dvh - 300px) * 0.662)) * 376 / 249)" }}>
+        {picked === null ? (
+          <div className="relative mx-4 md:mx-auto md:max-w-[720px]">
+            <CardFan width={fanWidth} onPick={draw} disabled={Boolean(blocked)} label={t.home.fanAria} cardLabel={t.home.cardAria} />
+          </div>
+        ) : (
+          <div className="flex justify-center">
+            <div className="mc-rise" style={{ width: "min(249px, 64vw, calc((100dvh - 300px) * 0.662))", aspectRatio: "249 / 376" }}>
+              <div
+                role="img"
+                aria-label={isDrawn ? name : t.home.drawAria}
+                className="relative block h-full w-full overflow-hidden rounded-[6px] border-[1.5px] border-bronze bg-surface shadow-[0_1px_2px_rgba(60,40,20,0.1),0_20px_36px_-14px_rgba(60,40,20,0.35)]"
+              >
+                <img
+                  src="/brand/card-back.webp"
+                  alt=""
+                  draggable={false}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  style={{
+                    opacity: isDrawn ? 0 : 1,
+                    filter: isDrawn ? "blur(3px) brightness(1.15)" : "none",
+                    transition: `opacity .6s cubic-bezier(.4,0,.2,1), filter .6s cubic-bezier(.4,0,.2,1)`,
+                  }}
+                />
+                {drawn && (
+                  <img
+                    key={drawn.image_path}
+                    src={`${drawn.image_path}.webp`}
+                    alt=""
+                    draggable={false}
+                    className="mc-develop absolute inset-0 h-full w-full object-cover"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="relative mt-[18px] min-h-16 px-8 text-center">
@@ -190,7 +266,7 @@ export function HomeDraw({
             </button>
           </div>
         ) : (
-          <p className="text-[16px] leading-5 text-ink-2">{t.home.hold}</p>
+          picked === null && <p className="invite">{t.home.hold}</p>
         )}
       </div>
 

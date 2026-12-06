@@ -120,8 +120,8 @@ export function ProfileView(props: {
                   <img src={draw.image} alt={draw.name} className="h-full w-full object-cover" />
                 </Link>
                 <div className="min-w-0">
-                  <p className="title text-[20px]">{draw.name}</p>
-                  <p className="label mt-1 text-ink-3">× {dates.length}</p>
+                  <p className="arcana text-[16px]">{draw.name}</p>
+                  <p className="tabnum mt-1 text-[12px] text-ink-2">× {dates.length}</p>
                   <ul className="mt-2 text-[13px] text-ink-2">
                     {(expanded === draw.arcana ? dates : dates.slice(0, 3)).map((d, i) => (
                       <li key={i}>{fmt.format(new Date(d))}</li>
@@ -143,7 +143,7 @@ export function ProfileView(props: {
         <section className="mt-6">
           <div className="bg-surface p-5" style={{ borderRadius: 4 }}>
             <p className="label text-ink-3">{t.me.lifePath}</p>
-            {props.lifePath !== null && <p className="display mt-2 text-[56px] text-rose">{props.lifePath}</p>}
+            {props.lifePath !== null && <p className="tabnum mt-2 text-[48px] font-medium leading-none">{props.lifePath}</p>}
             <p className="mt-2 text-[13px] text-ink-2">{t.me.lifePathHelp}</p>
             <input className="field mt-2" type="date" value={form.birthdate} onChange={(e) => setForm({ ...form, birthdate: e.target.value })} aria-label={t.wall.birthdate} />
           </div>

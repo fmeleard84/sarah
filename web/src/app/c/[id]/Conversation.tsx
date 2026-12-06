@@ -11,6 +11,7 @@ import { Picto } from "@/components/Picto";
 import { PlansSheet } from "@/components/PlansSheet";
 import { Sheet } from "@/components/Sheet";
 import { SignupForm } from "@/components/SignupForm";
+import { CardFan } from "@/components/CardFan";
 
 const DRAW_TOKEN = "[[DRAW_CARD]]";
 
@@ -76,6 +77,10 @@ export function Conversation({
   const [anon, setAnon] = useState(isAnonymous);
   const [zoom, setZoom] = useState<Card | null>(null);
   const [offer, setOffer] = useState<null | "early" | "exploration">(null);
+  /** Sélecteur de carte ouvert par « Tirer une carte. » (l'IA, elle, l'ouvre par sa proposition). */
+  const [picking, setPicking] = useState(false);
+  /** Proposition de l'IA écartée par « Pas maintenant ». */
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const scroller = useRef<HTMLElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
@@ -86,7 +91,7 @@ export function Conversation({
 
   const userCount = messages.filter((m) => m.role === "user").length;
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
-  const suggestsCard = !streaming && lastAssistant?.content.includes(DRAW_TOKEN);
+  const suggestsCard = !streaming && lastAssistant?.content.includes(DRAW_TOKEN) && dismissed !== lastAssistant?.id;
 
   // Reprise d'une conversation : on arrive sur la fin du fil.
   useEffect(() => {
@@ -185,8 +190,16 @@ export function Conversation({
     await run({ message: text }, "text", null);
   }
 
+  /** « Tirer une carte. » : ouvre le paquet en bas du fil, on y choisit sa carte. */
+  function openPicker() {
+    if (busyNow) return;
+    setPicking(true);
+    requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }));
+  }
+
   async function drawCard() {
     if (drawing || busy.current) return;
+    setPicking(false);
     setDrawing(true);
     try {
       const res = await fetch(`/api/conversations/${id}/cards`, { method: "POST" });
@@ -402,10 +415,22 @@ export function Conversation({
             </div>
           )}
 
-          {suggestsCard && (
-            <div className="fade-up mt-6 flex justify-center">
-              <button onClick={drawCard} disabled={busyNow} className="cta-text disabled:opacity-50">
-                <span>{t.conv.drawAnother}</span>
+          {/* Le paquet dans le fil : proposé par l'IA quand une nouvelle carte peut éclairer
+              la suite, ou ouvert par « Tirer une carte. » (call du 18 novembre). */}
+          {(suggestsCard || picking) && !busyNow && (
+            <div className="fade-up hair-t mt-[34px] flex flex-col items-center pt-[22px]">
+              <p className="invite">{t.conv.pickCard}</p>
+              <div className="-mx-7 mt-1 w-[calc(100%+56px)] md:mx-0 md:w-full">
+                <CardFan width={100} onPick={drawCard} label={t.home.fanAria} cardLabel={t.home.cardAria} />
+              </div>
+              <button
+                onClick={() => {
+                  setPicking(false);
+                  if (lastAssistant) setDismissed(lastAssistant.id);
+                }}
+                className="h-11 text-[13px] text-ink-2"
+              >
+                {t.conv.notNow}
               </button>
             </div>
           )}
@@ -451,8 +476,8 @@ export function Conversation({
                 </button>
               </p>
             )}
-            <button onClick={drawCard} disabled={busyNow} className="mt-1 flex h-11 items-center text-[14px] disabled:opacity-50">
-              <span className="border-b border-slate pb-[2px]">{t.conv.drawCard}</span>
+            <button onClick={openPicker} disabled={busyNow} className="link-action mt-1 disabled:opacity-50">
+              <span>{t.conv.drawCard}</span>
             </button>
           </div>
         </footer>

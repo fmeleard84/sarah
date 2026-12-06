@@ -20,9 +20,11 @@ export async function POST(req: Request) {
   const { data: card } = await db.from("cards").select("id, arcana, decks!inner(is_published)").eq("id", cardId).eq("decks.is_published", true).maybeSingle();
   if (!card) return NextResponse.json({ error: "card_not_found" }, { status: 404 });
 
+  // La version remplacée est renvoyée, pour le lien « Annuler » du toast.
+  const { data: previous } = await db.from("my_deck_cards").select("card_id").eq("user_id", me.user.id).eq("arcana", card.arcana).maybeSingle();
   const { error } = await db.from("my_deck_cards").upsert({ user_id: me.user.id, arcana: card.arcana, card_id: card.id }, { onConflict: "user_id,arcana" });
   if (error) return NextResponse.json({ error: "db" }, { status: 500 });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, previous: previous?.card_id ?? null });
 }
 
 /** Retire un arcane. Un deck incomplet ne peut plus servir au tirage. */

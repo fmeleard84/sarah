@@ -62,3 +62,19 @@ Appliqué tel que spécifié dans son handoff Claude Design. Arbitrages pris là
 - Connexion Google et Apple : prête côté Supabase (`GOOGLE_ENABLED` dans `/opt/supabase/morningcards/.env`), il manque les identifiants OAuth.
 - 3 decks complets mais pas encore au « Format Final » (Synopsis, Ghosts, Codex) : à sélectionner et exporter, 22 cartes chacun, puis à importer avec `scripts/import-decks.py`.
 - Version PWA : temps 2.
+
+## Retours de Sarah du 18 au 27 novembre, intégrés le 29 novembre
+Sources : call du 18 novembre (Fathom), toile Claude Design « Handoff dev home + chat » (mises à jour des 18, 19, 26 et 27 novembre), QA V2.
+| Sujet | Choix | Où le changer |
+|---|---|---|
+| Home | Le paquet en éventail (maquette « Pile 18 ») : on fait glisser, la carte du centre ressort, on en touche une. Elle remonte à la place de la grande carte, puis l'apparition habituelle. Le choix est symbolique : l'arcane reste tiré au sort côté serveur. Invite « fais glisser, puis choisis une carte. » (la maquette du 27 garde « pose ton doigt sur la carte. » : à confirmer) | `components/CardFan.tsx`, `HomeDraw.tsx` |
+| Cartes dans le chat | « Tirer une carte. » ouvre le même paquet dans le fil ; l'IA l'ouvre aussi quand elle propose une carte. « Pas maintenant » le referme | `Conversation.tsx` |
+| Prompt | Version 2 : l'IA propose une carte au bon moment (sujet résolu et suite qui se dessine, changement de sujet, tension que la carte ne peut plus éclairer, hésitation entre deux options), jamais avant le premier insight validé, pas deux fois de suite, pas dans un moment douloureux. La version 1 est gardée telle quelle | `lib/prompt.ts` ; retour à la v1 : `PROMPT_VERSION=1` dans `.env.local` (`lib/prompt-v1.ts`) |
+| Menu contextuel | Pages deck, carte et Mon deck : le menu principal y est remplacé par 3 boutons (ronds sans état, pilule centrale à bascule) | `components/ContextMenu.tsx` |
+| Tirer avec un autre deck | « Tirer une carte avec CUT. » (page d'un deck) et « Tirer une carte » (Mon deck) ouvrent une popup puis tirent avec ce deck pour cette fois seulement : seule la pilule change le deck de tirage | `/tirage?deck=…`, `startConversation` |
+| Mon deck | Chaque arcane a toujours une version : les places vides sont remplies avec le deck de tirage à la première visite. Plus de « Retirer » | `ensureMyDeck` dans `lib/mydeck.ts` |
+| Favoris de decks | Nouvelle table `deck_favorites` ; cœur rouge (#B23A2E) sur la page d'un deck et dans la bibliothèque, onglet FAVORIS | migration 0010 |
+| Description des arcanes | Affichée sur la page d'une carte. Rédigée par défaut pour les 22 arcanes (FR et EN), à relire par Sarah | `/admin/arcanes` |
+| Feuille de partage | Il n'y en avait pas dans l'app : créée (partage natif, WhatsApp, copier le lien, télécharger l'image). L'image porte le filigrane bronze « MORNING · CARDS ». « Offrir un tirage » attend les cadeaux (hors V1) | `components/ShareSheet.tsx` |
+| Page d'une carte | Les rangées « autres cartes du deck » et « cette carte dans les autres decks » sont retirées, comme sur la maquette | `decks/[slug]/[arcana]` |
+| Chiffres | Le chemin de vie (profil) passe de Cormorant à DM Sans : jamais de chiffres en Cormorant | `ProfileView.tsx` |

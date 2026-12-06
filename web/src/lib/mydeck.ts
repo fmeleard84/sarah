@@ -30,3 +30,25 @@ export async function myDeckBlock(profile: Profile) {
 export async function drawsWithMyDeck(profile: Profile) {
   return profile.use_my_deck && (await myDeckBlock(profile)) === null;
 }
+
+/**
+ * Chaque arcane a toujours une version (specs de Sarah du 19 novembre) : les
+ * places vides sont remplies avec le deck de tirage, sinon le premier deck publié.
+ * Mon deck n'a donc plus de « Retirer », et se tire dès qu'il est créé.
+ */
+export async function ensureMyDeck(profile: Profile): Promise<MyDeckCard[]> {
+  const mine = await getMyDeck(profile.id);
+  if (mine.length >= MY_DECK_SIZE) return mine;
+  const db = createServiceClient();
+  let deckId = profile.main_deck_id;
+  if (!deckId) {
+    const { data } = await db.from("decks").select("id").eq("is_published", true).order("sort").limit(1).maybeSingle();
+    deckId = data?.id ?? null;
+  }
+  if (!deckId) return mine;
+  const have = new Set(mine.map((c) => c.arcana));
+  const { data: cards } = await db.from("cards").select("id, arcana").eq("deck_id", deckId);
+  const rows = (cards ?? []).filter((c) => !have.has(c.arcana)).map((c) => ({ user_id: profile.id, arcana: c.arcana, card_id: c.id }));
+  if (rows.length) await db.from("my_deck_cards").upsert(rows, { onConflict: "user_id,arcana", ignoreDuplicates: true });
+  return getMyDeck(profile.id);
+}

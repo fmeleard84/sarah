@@ -53,7 +53,8 @@ await shot(page, "03-tirage");
 step("toucher la carte : apparition, l'arche prend la couleur de la carte");
 const arch = page.locator("main div[aria-hidden=true]").first();
 const archBefore = await arch.evaluate((e) => getComputedStyle(e).backgroundColor);
-await page.getByRole("button", { name: /tirer la carte/i }).click({ force: true }); // la carte flotte
+// Le paquet en éventail (26 novembre) : on choisit la carte du centre.
+await page.locator('[role=listbox] [role=option][aria-selected=true]').click();
 await page.waitForTimeout(900);
 await shot(page, "04-revelation");
 await page.waitForTimeout(1800);
@@ -152,6 +153,7 @@ check(mine === 1 && last.role === "assistant", "le 3e message part une seule foi
 if (early) {
   step("Early adopter : une carte supplémentaire est tirée sans paywall");
   await page.getByRole("button", { name: /tirer une carte/i }).first().click();
+  await page.locator('main [role=listbox] [role=option][aria-selected=true]').click();
   await page.waitForFunction(() => document.querySelectorAll("main figure").length === 1, null, { timeout: 15000 }).catch(() => {});
   check(await page.locator("main figure").count() === 1, "deuxième carte ajoutée au fil (planche hors texte)");
   await page.waitForFunction(() => document.querySelectorAll("p[data-role=reveal]").length === 2, null, { timeout: 90000 }).catch(() => {});
@@ -165,6 +167,7 @@ if (early) {
 
 step("carte supplémentaire → paywall attendu (Exploration = 1 carte)");
 await page.getByRole("button", { name: /tirer une carte/i }).first().click();
+await page.locator('main [role=listbox] [role=option][aria-selected=true]').click();
 await page.waitForSelector("text=va plus loin", { timeout: 10000 });
 await page.waitForTimeout(600);
 await shot(page, "12-paywall");
@@ -194,12 +197,12 @@ for (const path of ["/journal", "/decks", "/moi", "/offres", "/tirage"]) {
   await shot(page, `20${path.replaceAll("/", "-")}-360`);
 }
 await page.goto(BASE + "/decks");
-const tile = await page.locator("a .tarot").first().boundingBox();
+const tile = await page.locator("ul.grid li a > div").first().boundingBox();
 check(tile.width > 150, `visuels de decks agrandis (${Math.round(tile.width)} px de large à 360 px)`);
 const order = await page.locator("nav a").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
 check(order.join() === "/tirage,/journal,/decks,/moi", `ordre du menu : ${order.join(" ")}`);
-const label = await page.locator("a .tarot").first().locator("xpath=../p").evaluate((e) => getComputedStyle(e).fontSize);
-check(label === "12px", `nom du deck discret (${label})`);
+const label = await page.locator("ul.grid li > div > a").first().evaluate((e) => getComputedStyle(e).fontSize);
+check(label === "11px", `nom du deck discret, capitales 11 px (${label})`);
 await page.goto(BASE + "/moi");
 await page.getByRole("tab", { name: "Réglages" }).click();
 const a = await page.getByRole("button", { name: /voir les offres/i }).boundingBox();
