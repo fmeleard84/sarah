@@ -99,7 +99,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
       // Flux du modèle, relu phrase par phrase quand une phrase est suspecte
       // (mots anglais ou déformés, lib/frcheck.ts), envoyé au fil de l'eau.
-      const messagesForModel = withReminder([{ role: "system", content: system }, ...recent], turnReminder(locale));
+      const messagesForModel = withReminder([{ role: "system", content: system }, ...recent], turnReminder(locale, kind === "reveal"));
       const stats = newStats();
       let full = "";
       try {

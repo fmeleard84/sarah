@@ -173,10 +173,18 @@ export function revealInstruction(card: PromptCard, isFirst: boolean, locale: "f
  * Qwen (depuis le 5 décembre) suit mieux langue et longueur quand elles sont
  * rappelées là, écrites dans la langue cible.
  */
-export function turnReminder(locale: "fr" | "en") {
-  return locale === "en"
-    ? "[200 words maximum, a single question, or only the invitation to choose a card. Answer in English only.]"
-    : "[200 mots maximum, une seule question, ou seulement l'invitation à choisir une carte. Réponds en français.]";
+export function turnReminder(locale: "fr" | "en", reveal = false) {
+  // Version du 7 décembre : la règle « une seule question » dite comme une règle
+  // de ponctuation, plus le cas de la carte. Banc de 120 rejeux : plus d'une
+  // question 18 % → 3 % (Gemma 2,5 %), accueils 106 → 92 mots, pertinence égale.
+  if (locale === "en") {
+    return reveal
+      ? "[A short reading of 3 to 4 sentences, then a single question at the very end. No other sentence ends with a question mark. Answer in English only.]"
+      : "[200 words maximum. At most one question, at the very end of the message: no other sentence ends with a question mark. If you invite the person to choose a card, ask no question. Answer in English only.]";
+  }
+  return reveal
+    ? "[Lecture courte de 3 à 4 phrases, puis une seule question, à la toute fin. Aucune autre phrase ne se termine par un point d'interrogation. Réponds en français.]"
+    : "[200 mots maximum. Au plus une question, à la toute fin du message : aucune autre phrase ne se termine par un point d'interrogation. Si tu invites à choisir une carte, ne pose aucune question. Réponds en français.]";
 }
 
 /** Rappel de fin pour le résumé. */
