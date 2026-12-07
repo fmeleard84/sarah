@@ -10,12 +10,16 @@ export interface MyDeckCard {
 }
 
 /** Les cartes choisies, une par arcane, dans l'ordre des arcanes. */
-export async function getMyDeck(userId: string): Promise<MyDeckCard[]> {
-  const { data } = await createServiceClient()
+export async function getMyDeck(userId: string, fresh = false): Promise<MyDeckCard[]> {
+  let query = createServiceClient()
     .from("my_deck_cards")
     .select("arcana, card_id, card:cards(image_path, decks(slug, name))")
     .eq("user_id", userId)
     .order("arcana");
+  // Next mémorise les GET identiques pendant un rendu : après un ajout, une
+  // adresse différente force une vraie relecture (sinon « 0/22 » à la première visite).
+  if (fresh) query = query.limit(MY_DECK_SIZE);
+  const { data } = await query;
   return (data ?? []) as unknown as MyDeckCard[];
 }
 
@@ -50,5 +54,5 @@ export async function ensureMyDeck(profile: Profile): Promise<MyDeckCard[]> {
   const { data: cards } = await db.from("cards").select("id, arcana").eq("deck_id", deckId);
   const rows = (cards ?? []).filter((c) => !have.has(c.arcana)).map((c) => ({ user_id: profile.id, arcana: c.arcana, card_id: c.id }));
   if (rows.length) await db.from("my_deck_cards").upsert(rows, { onConflict: "user_id,arcana", ignoreDuplicates: true });
-  return getMyDeck(profile.id);
+  return getMyDeck(profile.id, true);
 }

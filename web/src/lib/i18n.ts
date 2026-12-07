@@ -49,6 +49,11 @@ const fr = {
     placeholder: "Écris ce qui te traverse…",
     drawCard: "Tirer une carte.",
     drawAnother: "Tirer une autre carte.",
+    /** Visionneuse des cartes de la conversation. */
+    backToCard: "Revenir à ce moment.",
+    /** Ajouté sous la réponse de l'IA quand un message évoque un danger (lib/safety.ts). */
+    safetyNotice:
+      "Morning Cards ne peut pas t'accompagner dans ce genre de situation et ne remplace pas une aide professionnelle. Si tu as des idées suicidaires, appelle le 3114 (gratuit, 24 h sur 24). En cas de danger immédiat, appelle le 112. Pour les violences faites aux femmes, le 3919.",
     /** Sélecteur de carte dans le fil (proposé par l'IA ou par « Tirer une carte. »). */
     pickCard: "choisis ta carte.",
     notNow: "Pas maintenant",
@@ -153,6 +158,7 @@ const fr = {
     readLess: "Lire moins",
     active: "Deck de tirage",
     toastActive: (name: string) => `Tu tires désormais avec ${name}.`,
+    alreadyActive: "Déjà actif pour tes tirages. Pour le changer, sélectionne un autre deck.",
     locked: "Ce deck n'est pas disponible avec ton offre actuelle.",
     seePlans: "Voir les offres",
     otherCards: "les autres cartes du deck.",
@@ -199,7 +205,7 @@ const fr = {
     contact: "Nous écrire",
     title: "toi.",
     stats: (cards: number, convs: number) => `${cards} carte${cards > 1 ? "s" : ""} tirée${cards > 1 ? "s" : ""} · ${convs} conversation${convs > 1 ? "s" : ""}`,
-    mostDrawn: "tes cartes les plus tirées.",
+    mostDrawn: "tes cartes tirées.",
     you: "toi",
     lifePath: "chemin de vie",
     lifePathHelp: "Calculé à partir de ta date de naissance.",
@@ -380,6 +386,9 @@ const en: Dict = {
     placeholder: "Write what's on your mind…",
     drawCard: "Draw a card.",
     drawAnother: "Draw another card.",
+    backToCard: "Back to this moment.",
+    safetyNotice:
+      "Morning Cards can't support you in this kind of situation and doesn't replace professional help. If you're having thoughts of suicide or you're in danger, call your local emergency number (112 in Europe, 911 in the US) or a crisis line (988 in the US, Samaritans on 116 123 in the UK and Ireland).",
     pickCard: "pick your card.",
     notNow: "Not now",
     deckLine: (deck: string) => `${deck} deck`,
@@ -482,6 +491,7 @@ const en: Dict = {
     readLess: "Read less",
     active: "Drawing deck",
     toastActive: (name: string) => `You now draw with ${name}.`,
+    alreadyActive: "Already active for your draws. To change it, select another deck.",
     locked: "This deck isn't available on your current plan.",
     seePlans: "See plans",
     otherCards: "the other cards in this deck.",
@@ -528,7 +538,7 @@ const en: Dict = {
     contact: "Write to us",
     title: "you.",
     stats: (cards: number, convs: number) => `${cards} card${cards > 1 ? "s" : ""} drawn · ${convs} conversation${convs > 1 ? "s" : ""}`,
-    mostDrawn: "your most drawn cards.",
+    mostDrawn: "your drawn cards.",
     you: "you",
     lifePath: "life path",
     lifePathHelp: "Calculated from your date of birth.",

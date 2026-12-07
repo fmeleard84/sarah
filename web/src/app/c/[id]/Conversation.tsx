@@ -39,6 +39,9 @@ function periodOf(iso: string) {
 /** Retire les jetons techniques et les tirets cadratins pendant l'affichage. */
 const display = (s: string) => s.replace(DRAW_TOKEN, "").replace("[[ERROR]]", "").replace(/\s*—\s*/g, ", ").replace(/\*/g, "").trim();
 
+/** Le texte d'une carte tirée paraît au plus tôt ce délai après la carte (fin de son développement). */
+const REVEAL_AFTER_MS = 1500;
+
 export function Conversation({
   id,
   locale,
@@ -62,7 +65,7 @@ export function Conversation({
   const router = useRouter();
   const [cards, setCards] = useState(initialCards);
   const [messages, setMessages] = useState(initialMessages);
-  const [streaming, setStreaming] = useState<null | { kind: "text" | "reveal"; position: number | null; text: string }>(null);
+  const [streaming, setStreaming] = useState<null | { kind: "text" | "reveal"; position: number | null; text: string; delay?: number }>(null);
   const [input, setInput] = useState("");
   const [error, setError] = useState(false);
   /** En-tête replié dès que la conversation défile (specs du 9 novembre). */
@@ -75,7 +78,11 @@ export function Conversation({
   /** Inscription proposée sans bloquer, avant le mur du 3e message. */
   const [keep, setKeep] = useState(false);
   const [anon, setAnon] = useState(isAnonymous);
-  const [zoom, setZoom] = useState<Card | null>(null);
+  /** Visionneuse des cartes de la conversation, ouverte sur cette position. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const viewer = useRef<HTMLDivElement>(null);
+  /** Instant où chaque carte tirée pendant la visite est apparue (le texte la suit sans attente inutile). */
+  const shownAt = useRef(new Map<number, number>());
   const [offer, setOffer] = useState<null | "early" | "exploration">(null);
   /** Sélecteur de carte ouvert par « Tirer une carte. » (l'IA, elle, l'ouvre par sa proposition). */
   const [picking, setPicking] = useState(false);
@@ -92,6 +99,13 @@ export function Conversation({
   const userCount = messages.filter((m) => m.role === "user").length;
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
   const suggestsCard = !streaming && lastAssistant?.content.includes(DRAW_TOKEN) && dismissed !== lastAssistant?.id;
+
+  // La visionneuse s'ouvre sur la carte touchée ; on fait défiler les autres.
+  useLayoutEffect(() => {
+    const box = viewer.current;
+    const el = box?.querySelector<HTMLElement>(`[data-pos="${zoom}"]`);
+    if (box && el) box.scrollLeft = el.offsetLeft;
+  }, [zoom]);
 
   // Reprise d'une conversation : on arrive sur la fin du fil.
   useEffect(() => {
@@ -143,11 +157,18 @@ export function Conversation({
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let text = "";
+        let delay: number | undefined;
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
           text += decoder.decode(value, { stream: true });
-          setStreaming({ kind, position, text });
+          // Le texte d'une carte tirée paraît quand la carte a fini de se développer,
+          // pas une durée fixe après l'arrivée des premiers mots.
+          if (delay === undefined) {
+            const t0 = position !== null ? shownAt.current.get(position) : undefined;
+            delay = t0 === undefined ? 0 : Math.max(0, REVEAL_AFTER_MS - (performance.now() - t0));
+          }
+          setStreaming({ kind, position, text, delay });
         }
         if (text.includes("[[ERROR]]")) throw new Error("llm");
         const state = await fetch(`/api/conversations/${id}`).then((r) => r.json());
@@ -212,7 +233,9 @@ export function Conversation({
       if (!res.ok) return setError(true);
       const state = await fetch(`/api/conversations/${id}`).then((r) => r.json());
       const known = new Set(cards.map((c) => c.position));
-      setFresh((f) => [...f, ...(state.cards as Card[]).filter((c) => !known.has(c.position)).map((c) => c.position)]);
+      const added = (state.cards as Card[]).filter((c) => !known.has(c.position)).map((c) => c.position);
+      for (const p of added) shownAt.current.set(p, performance.now());
+      setFresh((f) => [...f, ...added]);
       setCards(state.cards);
     } finally {
       setDrawing(false);
@@ -245,7 +268,8 @@ export function Conversation({
   const first = cards[0];
   const last = cards[cards.length - 1];
   const tint = first ? archMix(first.card.arch_color, first.card.arch_intensity) : "var(--color-arch-idle)";
-  const pile = cards.slice(-3);
+  // La première carte reste dans la pile : c'est elle qui ouvre la conversation.
+  const pile = cards.length > 3 ? [cards[0], ...cards.slice(-2)] : cards;
   const layouts: Record<number, [number, number][]> = { 1: [[26, 0]], 2: [[14, -7], [38, 4]], 3: [[4, -9], [26, -1], [48, 7]] };
   const layoutsSmall: Record<number, [number, number][]> = { 1: [[10, 0]], 2: [[4, -7], [16, 4]], 3: [[0, -9], [10, -1], [20, 7]] };
   const deckLine = (c: Card) => (myDeck ? t.conv.myDeck : t.conv.deckLine(c.card.decks.name));
@@ -271,7 +295,7 @@ export function Conversation({
         className="hair-t hair-b mt-[34px] flex scroll-mt-[90px] flex-col items-center pb-[22px] pt-[26px]"
       >
         <button
-          onClick={() => setZoom(c)}
+          onClick={() => setZoom(c.position)}
           className={`${animate ? "mc-develop " : ""}h-[199px] w-[132px] overflow-hidden rounded-[4px] border border-bronze shadow-[0_1px_2px_rgba(60,40,20,0.1),0_16px_28px_-14px_rgba(60,40,20,0.4)]`}
         >
           <img src={`${c.card.image_path}.webp`} alt={name(c)?.name} className="h-full w-full object-cover" />
@@ -283,9 +307,20 @@ export function Conversation({
       </figure>
     );
   };
-  const revealText = (text: string, extra: boolean, animate: boolean) => (
-    <p data-role="reveal" className={`${extra ? "mt-[22px]" : ""} ${animate ? "mc-in2" : "fade-up"} whitespace-pre-line font-serif text-[20px] italic leading-7`}>{display(text)}</p>
+  const revealText = (text: string, extra: boolean, animate: boolean, delay = 0) => (
+    <p
+      data-role="reveal"
+      className={`${extra ? "mt-[22px]" : ""} ${animate ? "mc-in-text" : "fade-up"} whitespace-pre-line font-serif text-[20px] italic leading-7`}
+      style={animate ? { animationDelay: `${delay}ms` } : undefined}
+    >
+      {display(text)}
+    </p>
   );
+  /** Ferme la visionneuse et remonte le fil jusqu'au texte de cette carte. */
+  function goToCard(position: number) {
+    setZoom(null);
+    requestAnimationFrame(() => document.getElementById(`card-${position}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
   const busyNow = Boolean(streaming) || drawing;
 
   return (
@@ -309,7 +344,7 @@ export function Conversation({
         )}
         {compact ? (
           <div key="small" className="fade-up flex h-[70px] items-center justify-center gap-3 px-12" style={{ marginTop: "env(safe-area-inset-top)", animationDuration: ".4s" }}>
-            <button onClick={() => last && setZoom(last)} aria-label={last ? name(last)?.name : undefined} className="relative h-[42px] w-12 flex-none">
+            <button onClick={() => last && setZoom(last.position)} aria-label={last ? name(last)?.name : undefined} className="relative h-[42px] w-12 flex-none">
               {pile.map((c, i) => (
                 <img
                   key={c.position}
@@ -327,7 +362,7 @@ export function Conversation({
           </div>
         ) : (
           <div key="big" className="fade-up flex flex-col items-center px-7 pb-[22px] pt-[18px]" style={{ marginTop: "env(safe-area-inset-top)", animationDuration: ".4s" }}>
-            <button onClick={() => last && setZoom(last)} aria-label={last ? name(last)?.name : undefined} className="relative h-[66px] w-24">
+            <button onClick={() => last && setZoom(last.position)} aria-label={last ? name(last)?.name : undefined} className="relative h-[66px] w-24">
               {pile.map((c, i) => (
                 <img
                   key={c.position}
@@ -356,7 +391,7 @@ export function Conversation({
               const c = cards.find((k) => k.position === m.card_position);
               const extra = Boolean(c?.is_extra);
               return (
-                <div key={m.id}>
+                <div key={m.id} id={`card-${m.card_position}`} className="scroll-mt-[90px]">
                   {c && extra && plate(c)}
                   {revealText(m.content, extra, false)}
                 </div>
@@ -388,7 +423,7 @@ export function Conversation({
             .map((c) => (
               <div key={`pending-${c.position}`}>
                 {plate(c, anchorOnReveal && streaming?.position === c.position)}
-                {streaming?.kind === "reveal" && streaming.position === c.position && streaming.text !== "" && revealText(streaming.text, true, true)}
+                {streaming?.kind === "reveal" && streaming.position === c.position && streaming.text !== "" && revealText(streaming.text, true, true, streaming.delay)}
               </div>
             ))}
 
@@ -504,13 +539,35 @@ export function Conversation({
         </div>
       </Sheet>
 
-      {zoom && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-canvas/95 p-8" onClick={() => setZoom(null)}>
-          <div className="tarot aspect-[2/3] w-full max-w-[340px]">
-            <img src={`${zoom.card.image_path}.webp`} alt={name(zoom)?.name} className="h-full w-full object-cover" />
+      {zoom !== null && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-center bg-canvas/95" onClick={() => setZoom(null)} role="dialog" aria-modal="true">
+          <div ref={viewer} className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto">
+            {cards.map((c, i) => (
+              <div key={c.position} data-pos={c.position} className="flex w-full flex-none snap-center flex-col items-center px-8">
+                <div className="tarot aspect-[2/3] h-[min(58dvh,510px)]">
+                  <img src={`${c.card.image_path}.webp`} alt={name(c)?.name} className="h-full w-full object-cover" />
+                </div>
+                <p className="arcana mt-6 text-[20px]">{name(c)?.name}</p>
+                <p className="meta mt-2">{meta(c, deckLine(c))}</p>
+                {cards.length > 1 && (
+                  <>
+                    <p className="tabnum mt-3 text-[12px] text-ink-3">
+                      {i + 1} / {cards.length}
+                    </p>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        goToCard(c.position);
+                      }}
+                      className="link-action mt-4"
+                    >
+                      <span>{t.conv.backToCard}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
           </div>
-          <p className="arcana mt-6 text-[20px]">{name(zoom)?.name}</p>
-          <p className="meta mt-2">{meta(zoom, myDeck ? t.conv.myDeck : t.conv.deckLine(zoom.card.decks.name))}</p>
         </div>
       )}
     </div>

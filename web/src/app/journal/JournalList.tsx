@@ -70,13 +70,7 @@ export function JournalList({ locale, entries: initial }: { locale: Locale; entr
           {shown.map((e) => (
             <li key={e.id} className="flex items-center gap-[18px] border-b border-rule py-[18px]">
               <Link href={`/c/${e.id}`} className="flex min-w-0 flex-1 items-center gap-[18px]">
-                {e.images[0] && (
-                  <img
-                    src={e.images[0]}
-                    alt=""
-                    className="h-[66px] w-11 flex-none rounded-[3px] border border-bronze object-cover shadow-[0_6px_12px_-8px_rgba(60,40,20,0.4)]"
-                  />
-                )}
+                {e.images.length > 0 && <Pile images={e.images} />}
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="text-[12px] text-ink-2">{fmt.format(new Date(e.createdAt))}</span>
                   <span className="line-clamp-2 font-serif text-[21px] italic leading-6">{e.title ?? t.untitled}</span>
@@ -103,5 +97,24 @@ export function JournalList({ locale, entries: initial }: { locale: Locale; entr
         </ul>
       )}
     </>
+  );
+}
+
+/** Aperçu des cartes d'une conversation : la première, puis les deux dernières (3 au plus). */
+function Pile({ images }: { images: string[] }) {
+  const shown = images.length > 3 ? [images[0], ...images.slice(-2)] : images;
+  const spots: Record<number, [number, number][]> = { 1: [[0, 0]], 2: [[0, -5], [10, 4]], 3: [[0, -7], [9, 0], [18, 7]] };
+  return (
+    <div className="relative h-[66px] flex-none" style={{ width: 44 + (shown.length - 1) * 9 + (shown.length > 1 ? 4 : 0) }}>
+      {shown.map((src, i) => (
+        <img
+          key={i}
+          src={src}
+          alt=""
+          className="absolute top-0 h-[66px] w-11 rounded-[3px] border border-bronze object-cover shadow-[0_6px_12px_-8px_rgba(60,40,20,0.4)]"
+          style={{ left: spots[shown.length][i][0], transform: `rotate(${spots[shown.length][i][1]}deg)` }}
+        />
+      ))}
+    </div>
   );
 }

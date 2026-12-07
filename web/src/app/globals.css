@@ -329,6 +329,10 @@ body {
 .mc-in2 {
   animation: mc-fade 0.7s var(--ease-soft) 1.8s both;
 }
+/* Texte d'une carte tirée : le délai, calculé depuis l'apparition de la carte, est posé en style. */
+.mc-in-text {
+  animation: mc-fade 0.7s var(--ease-soft) both;
+}
 
 @keyframes pulse-card {
   0%,

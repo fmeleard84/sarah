@@ -42,7 +42,7 @@ export function DeckActions({
   const name = deck.name.toUpperCase();
 
   async function useDeck() {
-    if (isActive) return;
+    if (isActive) return toast(t.decks.alreadyActive);
     if (locked) return setPlans(true);
     const res = await fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mainDeck: deck.slug }) });
     if (res.status === 402) return setPlans(true);

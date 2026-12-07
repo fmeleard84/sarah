@@ -6,6 +6,8 @@ import { cleanText, completeChat, parseJsonObject, streamChat, withReminder, typ
 import { contextWords, newStats, repairStream, repairText } from "@/lib/frcheck";
 import { DRAW_CARD_TOKEN, SUMMARY_INSTRUCTION, SUMMARY_REMINDER, SUMMARY_SCHEMA, revealInstruction, turnReminder } from "@/lib/prompt";
 import { createServiceClient } from "@/lib/supabase/admin";
+import { needsSafety, safetyReminder } from "@/lib/safety";
+import { getDict } from "@/lib/texts";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +50,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   }
 
   let kind: "text" | "reveal" = "text";
+  let safety = false;
   let cardPosition: number | null = null;
 
   if (typeof body.reveal === "number") {
@@ -73,6 +76,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       return NextResponse.json({ reason: "signup_required" }, { status: 402 });
     }
 
+    safety = needsSafety(text);
     await db.from("messages").insert({ conversation_id: id, role: "user", content: text });
     history.push({ role: "user", content: text });
   }
@@ -99,7 +103,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
       // Flux du modèle, relu phrase par phrase quand une phrase est suspecte
       // (mots anglais ou déformés, lib/frcheck.ts), envoyé au fil de l'eau.
-      const messagesForModel = withReminder([{ role: "system", content: system }, ...recent], turnReminder(locale, kind === "reveal"));
+      const messagesForModel = withReminder([{ role: "system", content: system }, ...recent], safety ? safetyReminder(locale) : turnReminder(locale, kind === "reveal"));
       const stats = newStats();
       let full = "";
       try {
@@ -108,6 +112,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         for await (const piece of sentences) {
           full += piece;
           push(piece);
+        }
+        // Cadre de sécurité : texte fixe sous la réponse, quoi qu'ait écrit le modèle.
+        if (safety) {
+          full = full.replace(DRAW_CARD_TOKEN, "").trimEnd();
+          const notice = `\n\n${(await getDict(locale)).conv.safetyNotice}`;
+          full += notice;
+          push(notice);
+          console.info("[stream] sécurité", { id });
         }
       } catch (e) {
         console.error("[stream]", e);

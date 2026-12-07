@@ -62,7 +62,7 @@ export function MyDeckView(props: {
   }
 
   async function useMine() {
-    if (active) return;
+    if (active) return toast(t.decks.alreadyActive);
     if (!props.canDraw) return setPlans(true);
     const res = await fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ useMyDeck: true }) });
     if (res.status === 402) return setPlans(true);

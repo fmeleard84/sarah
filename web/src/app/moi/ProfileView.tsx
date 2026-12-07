@@ -62,8 +62,8 @@ export function ProfileView(props: {
       tally.set(d.arcana, entry);
     }
     return [...tally.values()]
-      .sort((a, b) => b.dates.length - a.dates.length)
-      .slice(0, 5)
+      // Toutes les cartes tirées (QA de Sarah, 17 novembre), les plus fréquentes d'abord.
+      .sort((a, b) => b.dates.length - a.dates.length || a.draw.arcana - b.draw.arcana)
       .map((e) => ({ ...e, dates: e.dates.sort().reverse() }));
   }, [props.draws, range]);
 
