@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Dictionnaire Hunspell lu sur disque à l'exécution (lib/frcheck.ts).
+  serverExternalPackages: ["nspell", "dictionary-fr"],
   poweredByHeader: false,
 
   // Supabase servi sous /sb sur le même domaine, réécrit vers Kong sur le

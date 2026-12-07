@@ -182,6 +182,23 @@ export function turnReminder(locale: "fr" | "en") {
 /** Rappel de fin pour le résumé. */
 export const SUMMARY_REMINDER = "[Réponds uniquement par l'objet JSON. Titre au format « Thème : petite phrase », 6 mots maximum. Écris dans la langue de la conversation.]";
 
+/** Format imposé au résumé (json_schema strict). */
+export const SUMMARY_SCHEMA = {
+  name: "resume_conversation",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["title", "preoccupations", "emotional_tone", "key_insight", "open_questions"],
+    properties: {
+      title: { type: "string" },
+      preoccupations: { type: "array", items: { type: "string" } },
+      emotional_tone: { type: "string", enum: ["serein", "troublé", "en recherche", "en transition", "motivé", "anxieux"] },
+      key_insight: { type: "string" },
+      open_questions: { type: "array", items: { type: "string" } },
+    },
+  },
+};
+
 /** Consigne de résumé, interceptée pour la mémoire et le titre du journal. */
 export const SUMMARY_INSTRUCTION = `Résume cette conversation pour la mémoire de l'application. Réponds uniquement par un objet JSON valide, sans texte autour :
 {"title": "Thème : petite phrase (6 mots max, sans majuscule après les deux-points)", "preoccupations": ["…"], "emotional_tone": "serein | troublé | en recherche | en transition | motivé | anxieux", "key_insight": "la phrase clé qui a émergé pour la personne", "open_questions": ["…"]}

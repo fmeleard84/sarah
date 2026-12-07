@@ -5,15 +5,19 @@
  *
  * Depuis le 5 décembre 2026, c'est Qwen (Qwen4-35B-A3B) qui répond sous les
  * noms de modèle historiques (gemma-26b…) : LLM_MODEL ne change pas. Réglages
- * issus du brief de l'équipe infra :
- * - jamais de réflexion (enable_thinking), jamais de message assistant pré-rempli ;
- * - jamais de message utilisateur vide (Qwen répondrait par son raisonnement) ;
- * - JSON par response_format, et analyseur tolérant aux balises ```json ;
+ * issus du brief transversal de l'infra (7 décembre) :
+ * - jamais de réflexion (enable_thinking), de message pré-rempli ni de seed ;
+ * - repli sur LLM_FALLBACK_MODEL si le modèle est introuvable (404) ou en panne (5xx) ;
+ * - JSON par json_schema strict, analyseur tolérant aux balises ```json ;
  * - rappel de langue et de longueur à la fin du dernier message utilisateur ;
- * - texte contenant du chinois, japonais ou coréen : une nouvelle tentative ;
+ * - texte libre en français : contrôle par dictionnaire, relecture à température 0
+ *   des seules phrases suspectes, filtre mot à mot (lib/frcheck.ts). Le « n = 2 »
+ *   du 7 décembre est abandonné (ligne directrice de l'infra, même jour) ;
+ * - jamais de presence_penalty ni de frequency_penalty (aggravent le mélange de langues) ;
+ * - finish_reason « length » traité comme un échec de la réponse ;
+ * - jamais de message utilisateur vide ; chinois, japonais ou coréen : nouvelle tentative ;
  * - priority 0 pour le direct, 5 pour les traitements de fond ;
- * - chat à temperature 0.6 (0.8 avec Gemma) : à 0.8, Qwen glisse un mot anglais
- *   dans une réponse sur dix ; à 0.6, une sur vingt-cinq (banc du 6 décembre).
+ * - texte libre à temperature 0.6 au plus.
  */
 
 export interface ChatMessage {
@@ -21,20 +25,37 @@ export interface ChatMessage {
   content: string;
 }
 
+export interface JsonSchema {
+  name: string;
+  schema: Record<string, unknown>;
+}
+
 export interface ChatOptions {
   maxTokens?: number;
   temperature?: number;
   /** 0 : en direct avec une personne. 5 : traitement de fond. */
   priority?: number;
-  /** Contraint la sortie à un objet JSON. */
-  json?: boolean;
+  /** Contraint la sortie à ce schéma JSON (strict). */
+  schema?: JsonSchema;
+  /** Nombre de réponses générées ensemble. */
+  n?: number;
+}
+
+export interface Choice {
+  text: string;
+  finish: string | null;
 }
 
 function config() {
   const base = process.env.LLM_BASE_URL;
   const bearer = process.env.LLM_BEARER;
   if (!base || !bearer) throw new Error("LLM_BASE_URL / LLM_BEARER manquants");
-  return { base, bearer, model: process.env.LLM_MODEL ?? "gemma-26b" };
+  return {
+    base,
+    bearer,
+    model: process.env.LLM_MODEL ?? "gemma-26b",
+    fallback: process.env.LLM_FALLBACK_MODEL ?? "mistral-small3.2:24b",
+  };
 }
 
 /** Caractères chinois, japonais ou coréens : signe d'une dérive de langue de Qwen. */
@@ -45,19 +66,6 @@ function assertMessages(messages: ChatMessage[]) {
   if (messages.at(-1)?.role !== "user") throw new Error("LLM : le dernier message doit venir de l'utilisatrice");
 }
 
-function body(messages: ChatMessage[], opts: ChatOptions, defaults: { maxTokens: number; temperature: number }, stream: boolean) {
-  const { model } = config();
-  return JSON.stringify({
-    model,
-    messages,
-    stream,
-    max_tokens: opts.maxTokens ?? defaults.maxTokens,
-    temperature: opts.temperature ?? defaults.temperature,
-    priority: opts.priority ?? 0,
-    ...(opts.json ? { response_format: { type: "json_object" } } : {}),
-  });
-}
-
 /** Ajoute une consigne à la fin du dernier message utilisateur (là où Qwen l'écoute le mieux). */
 export function withReminder(messages: ChatMessage[], reminder: string): ChatMessage[] {
   const last = messages.at(-1);
@@ -65,21 +73,60 @@ export function withReminder(messages: ChatMessage[], reminder: string): ChatMes
   return [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n${reminder}` }];
 }
 
-/** Réponse en flux : renvoie un itérateur de fragments de texte. */
-export async function* streamChat(messages: ChatMessage[], opts: ChatOptions = {}) {
-  assertMessages(messages);
+async function post(model: string, messages: ChatMessage[], opts: ChatOptions & { stream?: boolean }, timeout: number) {
   const { base, bearer } = config();
-  const res = await fetch(`${base}/chat/completions`, {
+  return fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
-    body: body(messages, opts, { maxTokens: 600, temperature: 0.8 }, true),
-    signal: AbortSignal.timeout(120_000),
+    body: JSON.stringify({
+      model,
+      messages,
+      n: opts.n ?? 1,
+      stream: opts.stream ?? false,
+      max_tokens: opts.maxTokens ?? 400,
+      temperature: opts.temperature ?? 0.3,
+      priority: opts.priority ?? 0,
+      ...(opts.schema ? { response_format: { type: "json_schema", json_schema: { name: opts.schema.name, schema: opts.schema.schema, strict: true } } } : {}),
+    }),
+    signal: AbortSignal.timeout(timeout),
   });
+}
+
+/** Les n réponses d'un appel, avec repli de modèle sur 404 et 5xx. */
+export async function completeChoices(messages: ChatMessage[], opts: ChatOptions = {}, timeout = 60_000): Promise<Choice[]> {
+  assertMessages(messages);
+  const { model, fallback } = config();
+  let res = await post(model, messages, opts, timeout);
+  if ((res.status === 404 || res.status >= 500) && fallback && fallback !== model) {
+    console.warn(`[llm] ${model} : ${res.status}, repli sur ${fallback}`);
+    res = await post(fallback, messages, opts, timeout);
+  }
+  if (!res.ok) throw new Error(`LLM ${res.status}: ${await res.text().catch(() => "")}`);
+  const json = await res.json();
+  const choices = ((json.choices ?? []) as { message?: { content?: string }; finish_reason?: string }[]).map((c) => ({
+    text: c.message?.content ?? "",
+    finish: c.finish_reason ?? null,
+  }));
+  for (const c of choices) if (c.finish === "length") console.warn("[llm] réponse coupée (finish_reason length)");
+  return choices;
+}
+
+/** Réponse en flux : fragments de texte, puis la raison de fin (finish_reason). */
+export async function* streamChat(messages: ChatMessage[], opts: ChatOptions = {}): AsyncGenerator<string, string | null> {
+  assertMessages(messages);
+  const { model, fallback } = config();
+  const streamOpts = { ...opts, n: 1, stream: true };
+  let res = await post(model, messages, streamOpts, 120_000);
+  if ((res.status === 404 || res.status >= 500) && fallback && fallback !== model) {
+    console.warn(`[llm] ${model} : ${res.status}, repli sur ${fallback}`);
+    res = await post(fallback, messages, streamOpts, 120_000);
+  }
   if (!res.ok || !res.body) throw new Error(`LLM ${res.status}: ${await res.text().catch(() => "")}`);
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let finish: string | null = null;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -90,39 +137,27 @@ export async function* streamChat(messages: ChatMessage[], opts: ChatOptions = {
       buffer = buffer.slice(nl + 1);
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).trim();
-      if (data === "[DONE]") return;
+      if (data === "[DONE]") break;
       try {
-        const delta = JSON.parse(data).choices?.[0]?.delta?.content;
-        if (delta) yield delta as string;
+        const choice = JSON.parse(data).choices?.[0];
+        if (choice?.delta?.content) yield choice.delta.content as string;
+        if (choice?.finish_reason) finish = choice.finish_reason;
       } catch {
         // ligne partielle ou keep-alive : ignorée
       }
     }
   }
+  if (finish === "length") console.warn("[llm] réponse coupée (finish_reason length)");
+  return finish;
 }
 
-async function completeOnce(messages: ChatMessage[], opts: ChatOptions) {
-  const { base, bearer } = config();
-  const res = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
-    body: body(messages, opts, { maxTokens: 400, temperature: 0.3 }, false),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!res.ok) throw new Error(`LLM ${res.status}: ${await res.text().catch(() => "")}`);
-  const json = await res.json();
-  return (json.choices?.[0]?.message?.content as string) ?? "";
-}
-
-/** Réponse complète (résumés, traductions). Une nouvelle tentative en cas de dérive de langue. */
+/** Une réponse complète. Nouvelle tentative si coupée ou hors langue (CJK). */
 export async function completeChat(messages: ChatMessage[], opts: ChatOptions = {}) {
-  assertMessages(messages);
-  const first = await completeOnce(messages, opts);
-  if (!CJK.test(first)) return first;
-  console.warn("[llm] caractères CJK, nouvelle tentative");
-  const second = await completeOnce(messages, opts);
-  if (CJK.test(second)) throw new Error("LLM : réponse hors langue");
-  return second;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const [c] = await completeChoices(messages, { ...opts, n: 1 });
+    if (c && c.finish !== "length" && !CJK.test(c.text)) return c.text;
+  }
+  throw new Error("LLM : réponse coupée ou hors langue");
 }
 
 /** Extrait un objet JSON d'une réponse, balises ```json comprises. */

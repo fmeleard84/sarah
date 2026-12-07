@@ -5,6 +5,7 @@ import { assertAdmin, slugify } from "@/lib/admin";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { EDITABLE_KEYS, type Locale } from "@/lib/i18n";
 import { cleanText, completeChat } from "@/lib/llm";
+import { contextWords, repairText } from "@/lib/frcheck";
 import { PLANS, type PlanId } from "@/lib/plans";
 import { archPalette } from "@/lib/archColor";
 import { SUPABASE_SERVER_URL } from "@/lib/supabase/config";
@@ -215,7 +216,7 @@ export async function translate(text: string, from: Locale, to: Locale, context 
   try {
     await assertAdmin();
     if (!text.trim()) return { ok: true, text: "" };
-    const out = await completeChat(
+    const raw = await completeChat(
       [
         {
           role: "system",
@@ -232,6 +233,9 @@ export async function translate(text: string, from: Locale, to: Locale, context 
       ],
       { maxTokens: 800, temperature: 0.2, priority: 0 },
     );
+    // Vers le français : phrases suspectes relues. La source (anglaise) ne compte
+    // pas comme contexte, ses mots ne doivent pas passer ; les noms d'offres, si.
+    const out = to === "fr" ? await repairText(raw, contextWords([{ role: "system", content: "Exploration Intention Ritual Clarity Morning Cards" }]), 0) : raw;
     return { ok: true, text: matchCase(text, cleanText(out).replace(/^["«»\s]+|["«»\s]+$/g, "")) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

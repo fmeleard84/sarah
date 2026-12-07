@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { getLocale, getSession } from "@/lib/session";
 import { buildContext, getConversation } from "@/lib/conversation";
 import { ANONYMOUS_USER_MESSAGES, effectivePlan } from "@/lib/plans";
-import { CJK, cleanText, completeChat, parseJsonObject, streamChat, withReminder, type ChatMessage } from "@/lib/llm";
-import { DRAW_CARD_TOKEN, SUMMARY_INSTRUCTION, SUMMARY_REMINDER, revealInstruction, turnReminder } from "@/lib/prompt";
+import { cleanText, completeChat, parseJsonObject, streamChat, withReminder, type ChatMessage } from "@/lib/llm";
+import { contextWords, newStats, repairStream, repairText } from "@/lib/frcheck";
+import { DRAW_CARD_TOKEN, SUMMARY_INSTRUCTION, SUMMARY_REMINDER, SUMMARY_SCHEMA, revealInstruction, turnReminder } from "@/lib/prompt";
 import { createServiceClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -96,11 +97,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         if (!clientGone) controller.close();
       };
 
+      // Flux du modèle, relu phrase par phrase quand une phrase est suspecte
+      // (mots anglais ou déformés, lib/frcheck.ts), envoyé au fil de l'eau.
+      const messagesForModel = withReminder([{ role: "system", content: system }, ...recent], turnReminder(locale));
+      const stats = newStats();
       let full = "";
       try {
-        for await (const delta of streamChat(withReminder([{ role: "system", content: system }, ...recent], turnReminder(locale)), { priority: 0, temperature: 0.6 })) {
-          full += delta;
-          push(delta);
+        const source = streamChat(messagesForModel, { priority: 0, temperature: 0.6, maxTokens: 600 });
+        const sentences = locale === "fr" ? repairStream(source, contextWords(messagesForModel), DRAW_CARD_TOKEN, stats) : source;
+        for await (const piece of sentences) {
+          full += piece;
+          push(piece);
         }
       } catch (e) {
         console.error("[stream]", e);
@@ -110,17 +117,24 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       }
 
       const content = cleanText(full);
-      if (CJK.test(content)) console.warn("[stream] caractères CJK dans la réponse", id);
       if (content) {
         await db.from("messages").insert({ conversation_id: id, role: "assistant", kind, card_position: cardPosition, content });
         await db.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", id);
       }
       close();
 
+      // Contrôles de forme (ligne directrice Qwen, points 3.B et 3.E) : journalisés.
+      const body = content.replace(DRAW_CARD_TOKEN, "");
+      const questions = (body.match(/\?/g) ?? []).length;
+      const words = body.split(/\s+/).filter(Boolean).length;
+      if (questions > 1 || words > 240 || stats.reread) {
+        console.info("[stream] contrôle", { id, questions, words, relues: stats.reread, corrigees: stats.accepted.length, refusees: stats.refused.length });
+      }
+
       // Mémoire et titre du journal, hors du flux.
       const userCount = history.filter((m) => m.role === "user" && !m.content.startsWith("[")).length;
       if (kind === "text" && (userCount === 1 || userCount % 3 === 0)) {
-        summarize(id, [...history, { role: "assistant", content }]).catch((e) => console.error("[summary]", e));
+        summarize(id, [...history, { role: "assistant", content }], locale).catch((e) => console.error("[summary]", e));
       }
     },
     cancel() {
@@ -133,7 +147,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   });
 }
 
-async function summarize(conversationId: string, history: ChatMessage[]) {
+async function summarize(conversationId: string, history: ChatMessage[], locale: "fr" | "en") {
   const transcript = history
     .filter((m) => !m.content.startsWith("["))
     .map((m) => `${m.role === "user" ? "Personne" : "Morning Cards"} : ${m.content}`)
@@ -144,9 +158,16 @@ async function summarize(conversationId: string, history: ChatMessage[]) {
       { role: "system", content: SUMMARY_INSTRUCTION },
       { role: "user", content: `${transcript.slice(-12000)}\n\n${SUMMARY_REMINDER}` },
     ],
-    { json: true, priority: 5 },
+    { schema: SUMMARY_SCHEMA, priority: 5, maxTokens: 500 },
   );
   const summary = parseJsonObject<Record<string, unknown>>(raw);
+  // Textes du résumé (titre du journal, mémoire) : même contrôle du français, en tâche de fond.
+  if (locale === "fr") {
+    const context = contextWords(history);
+    const fix = (v: unknown): Promise<unknown> =>
+      typeof v === "string" ? repairText(v, context, 5) : Array.isArray(v) ? Promise.all(v.map(fix)) : Promise.resolve(v);
+    for (const k of ["title", "key_insight", "preoccupations", "open_questions"]) summary[k] = await fix(summary[k]);
+  }
   await createServiceClient()
     .from("conversations")
     .update({ summary, title: typeof summary.title === "string" ? cleanText(summary.title).slice(0, 80) : null })
