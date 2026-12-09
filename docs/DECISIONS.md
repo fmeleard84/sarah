@@ -76,5 +76,5 @@ Sources : call du 18 novembre (Fathom), toile Claude Design « Handoff dev home 
 | Favoris de decks | Nouvelle table `deck_favorites` ; cœur rouge (#B23A2E) sur la page d'un deck et dans la bibliothèque, onglet FAVORIS | migration 0010 |
 | Description des arcanes | Affichée sur la page d'une carte. Rédigée par défaut pour les 22 arcanes (FR et EN), à relire par Sarah | `/admin/arcanes` |
 | Feuille de partage | Il n'y en avait pas dans l'app : créée (partage natif, WhatsApp, copier le lien, télécharger l'image). L'image porte le filigrane bronze « MORNING · CARDS ». « Offrir un tirage » attend les cadeaux (hors V1) | `components/ShareSheet.tsx` |
-| Page d'une carte | Les rangées « autres cartes du deck » et « cette carte dans les autres decks » sont retirées, comme sur la maquette | `decks/[slug]/[arcana]` |
+| Page d'une carte | Les rangées « autres cartes du deck » et « cette carte dans les autres decks » restent sous la description (Sarah, 9 décembre : la maquette ne traitait pas ce point) | `decks/[slug]/[arcana]` |
 | Chiffres | Le chemin de vie (profil) passe de Cormorant à DM Sans : jamais de chiffres en Cormorant | `ProfileView.tsx` |
